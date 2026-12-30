@@ -1,4 +1,6 @@
 #!/bin/sh
+# Even dirname must work when launched from a GUI with PATH unset or empty.
+export PATH="${PATH:+$PATH:}/usr/bin:/bin"
 . "$(dirname "$0")/env.sh"
 if [ ! -x "$PY" ]; then echo 'Run scripts/setup.sh first.' >&2; exit 1; fi
 exec "$PY" -I -B "$ROOT/scripts/cli.py" "$@"

@@ -1,4 +1,6 @@
 #!/bin/sh
+# Even dirname must work when launched from a GUI with PATH unset or empty.
+export PATH="${PATH:+$PATH:}/usr/bin:/bin"
 . "$(dirname "$0")/env.sh"
 cd "$ROOT"
 case "${1:-}" in
@@ -8,6 +10,9 @@ case "${1:-}" in
  "") ;;
  *) echo 'usage: scripts/setup.sh [--check]' >&2; exit 2 ;;
 esac
+# During install search the venv and media fallback before any previously
+# pinned host binary, so a broken/incompatible link can be repaired.
+export PATH="$BEAUTY_HOME/bin:$BEAUTY_HOME/venv/bin:$PATH"
 mkdir -p "$BEAUTY_HOME/bin"
 if [ ! -x "$PY" ]; then
     py=""
@@ -42,4 +47,5 @@ if ! node scripts/browser.cjs --probe >/dev/null 2>&1; then
     fi
 fi
 "$PY" -I -B scripts/environment.py --install
-exec "$PY" -I -B scripts/environment.py --check
+# Cross the same clean PATH boundary as a GUI before reporting success.
+exec env PATH=/usr/bin:/bin "$ROOT/scripts/setup.sh" --check

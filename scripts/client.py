@@ -60,17 +60,36 @@ def parse_tags(output):
 
 
 def git(*args, timeout=18):
-    # No credential helpers or implicit URL rewriting. Never send user media to Git.
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    # Public distribution uses anonymous HTTPS, without the caller's GitHub login.
+    # Keep mirror variables in runtime_env for asset downloads only.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("GIT_")
+        and k not in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "SSH_ASKPASS")
+    }
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
     return sp.run(
-        ["git", "-c", "credential.helper=", "-c", "advice.detachedHead=false", *args],
+        [
+            "git",
+            "-c",
+            "credential.helper=",
+            "-c",
+            "credential.interactive=false",
+            "-c",
+            "protocol.allow=never",
+            "-c",
+            "protocol.https.allow=always",
+            "-c",
+            "advice.detachedHead=false",
+            *args,
+        ],
         check=True,
         capture_output=True,
         text=True,
         timeout=timeout,
         env=env,
-        cwd=HERE,
+        cwd=Path("/"),
     ).stdout.strip()
 
 
@@ -294,6 +313,7 @@ def main():
                 "skill": str(root / "SKILL.md"),
                 "command": str(root / "scripts/beauty"),
                 "managed": managed(root),
+                "channel": "public-https" if managed(root) else "local-checkout",
             },
             ensure_ascii=False,
         )

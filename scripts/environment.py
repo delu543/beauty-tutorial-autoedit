@@ -6,8 +6,9 @@ import shutil
 import subprocess as sp
 import sys
 from pathlib import Path
-from urllib.parse import quote
-from urllib.request import urlopen
+from tempfile import TemporaryDirectory
+from urllib.parse import quote, urlsplit
+from urllib.request import HTTPRedirectHandler, build_opener
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine.paths import HOME, NATIVE, ROOT, cmd, read, require, sha
@@ -16,62 +17,134 @@ fonts = read(ROOT / "licenses/fonts.json")
 asr = read(ROOT / "licenses/transcription.json")
 
 
+def mirror_base(key, default):
+    value = os.environ.get(key, "").strip() or default
+    try:
+        parsed = urlsplit(value)
+        valid = (
+            parsed.scheme == "https"
+            and parsed.hostname
+            and parsed.port != 0
+            and parsed.username is None
+            and parsed.password is None
+            and not parsed.query
+            and not parsed.fragment
+            and chr(92) not in value
+            and not any(c.isspace() or ord(c) < 32 for c in value)
+        )
+    except ValueError:
+        valid = False
+    require(valid, f"Set {key} to an HTTPS base without credentials, query or fragment.")
+    return value.rstrip("/")
+
+
+class HTTPSRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urlsplit(newurl)
+        require(
+            target.scheme == "https" and target.username is None,
+            "Non-HTTPS or authenticated redirect",
+        )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download(url, target):
+    if shutil.which("curl"):
+        cmd(
+            "curl",
+            "-q",
+            "--fail",
+            "--location",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--connect-timeout",
+            "15",
+            "--retry",
+            "3",
+            "--max-time",
+            "300",
+            "--silent",
+            "--show-error",
+            "--output",
+            target,
+            url,
+            stderr=sp.PIPE,
+        )
+    else:
+        with build_opener(HTTPSRedirect()).open(url, timeout=240) as src, target.open("wb") as dst:
+            shutil.copyfileobj(src, dst)
+
+
+def fetch_asset(p, key, setting, default, suffix, install):
+    if p.is_file() and sha(p) == key:
+        return
+    require(install, "Missing or modified asset: " + p.name)
+    url = mirror_base(setting, default) + "/" + suffix
+    p.parent.mkdir(exist_ok=True, parents=True)
+    source = setting if os.getenv(setting, "").strip() else "upstream"
+    print(f"fetch {p.name} ({source})", flush=True)
+    # Never publish partial downloads. Keep failed bytes out of subsequent checks.
+    with TemporaryDirectory(dir=p.parent, prefix=".fetch-") as tmp:
+        partial = Path(tmp) / p.name
+        try:
+            download(url, partial)
+        except (OSError, ValueError, sp.SubprocessError) as exc:
+            raise RuntimeError(
+                f"Download failed for {p.name} via {source} ({type(exc).__name__}). "
+                f"Check HTTPS connectivity or set {setting}. See references/onboarding.md."
+            ) from None
+        require(
+            sha(partial) == key,
+            f"SHA-256 mismatch for {p.name} via {source}. Check {setting} or use upstream. Asset not installed.",
+        )
+        partial.replace(p)
+
+
 def assets(install=False):
-    queue = []
     for role, record in fonts["families"].items():
         require(
             sha(ROOT / "licenses" / f"{role}-OFL.txt") == record["ofl_sha256"],
             "License checksum: " + role,
         )
-        url = (
-            "https://raw.githubusercontent.com/google/fonts/"
-            + fonts["revision"]
-            + "/ofl/"
-            + quote(record["path"])
+        suffix = fonts["revision"] + "/ofl/" + quote(record["path"])
+        fetch_asset(
+            HOME / "fonts" / (role + ".ttf"),
+            record["sha256"],
+            "BEAUTY_FONTS_ENDPOINT",
+            "https://raw.githubusercontent.com/google/fonts",
+            suffix,
+            install,
         )
-        queue.append((HOME / "fonts" / (role + ".ttf"), url, record["sha256"]))
     for name, key in asr["sha256"].items():
-        queue.append(
-            (
-                HOME / "asr" / name,
-                "https://huggingface.co/"
-                + asr["repo"]
-                + "/resolve/"
-                + asr["revision"]
-                + "/"
-                + name,
-                key,
-            )
+        suffix = asr["repo"] + "/resolve/" + asr["revision"] + "/" + name
+        fetch_asset(
+            HOME / "asr" / name, key, "HF_ENDPOINT", "https://huggingface.co", suffix, install
         )
-    for p, url, key in queue:
-        if p.exists() and sha(p) == key:
-            continue
-        require(install, "Missing or modified asset: " + p.name)
-        p.parent.mkdir(exist_ok=True, parents=True)
-        print("fetch", p.name, flush=True)
-        tmp = p.with_suffix(p.suffix + ".part")
-        if shutil.which("curl"):
-            cmd(
-                "curl",
-                "--fail",
-                "--location",
-                "--proto",
-                "=https",
-                "--retry",
-                "3",
-                "--max-time",
-                "300",
-                "-sS",
-                url,
-                "-o",
-                tmp,
-            )
-        else:
-            with urlopen(url, timeout=240) as src, tmp.open("wb") as dst:
-                shutil.copyfileobj(src, dst)
-        require(sha(tmp) == key, "Checksum mismatch: " + p.name)
-        tmp.replace(p)
     return "4 pinned fonts + OFL, 4 ASR files (SHA-256)"
+
+
+def pin_tools():
+    """Record successful lookups as private, atomic links, without copying shell PATH."""
+    tools = HOME / "toolchain"
+    require(not tools.is_symlink(), "Expected a real toolchain directory in the runtime")
+    tools.mkdir(mode=0o700, parents=True, exist_ok=True)
+    programs = {key: shutil.which(key) for key in ("ffmpeg", "ffprobe", "node", "npm")}
+    if os.getenv("BEAUTY_CHROME"):
+        programs["browser"] = shutil.which(os.environ["BEAUTY_CHROME"])
+    for name, binary_path in programs.items():
+        require(binary_path, "No executable for " + name + ". Run scripts/setup.sh.")
+        source = Path(binary_path).resolve(strict=True)
+        dest = tools / name
+        require(source.is_file() and tools not in source.parents, "Invalid program: " + name)
+        if dest.is_symlink() and dest.resolve() == source:
+            continue
+        require(dest.is_symlink() or not dest.exists(), "Refusing to replace local file: " + name)
+        with TemporaryDirectory(dir=tools) as stage:
+            link = Path(stage) / name
+            link.symlink_to(source)
+            link.replace(dest)
 
 
 def compile_local():
@@ -220,6 +293,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--install"]:
         assets(True)
         compile_local()
+        pin_tools()
     elif sys.argv[1:] == ["--media"]:
         install_media()
     else:

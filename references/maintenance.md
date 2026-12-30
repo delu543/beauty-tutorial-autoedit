@@ -32,3 +32,19 @@
 同一个公开仓库是唯一更新源。维护者使用手工检出和开发分支。提交到 main 后仍需发布新的、不可复用的正式版本标签 `v1.数字.数字`，客户才会在下次开新片时生效。预览标签、无标签改动和其他主版本不生效。切勿移动旧标签。每次升级先更新三个版本字段与发行清单，执行完整回归和隔离安装，再推送批准的提交和新标签。需要回退规则时基于旧内容制作更高的新版本。
 
 旧项目的 `engine-lock.json` 保存版本与发行清单摘要，风格另行固定。维护者副本按 Git 检出，托管客户按版本分目录。客户的个人偏好、原声和实测记录不进入公开历史。美妆判断、规则和公开工具的改进必须脱敏后单独评估、测试和发布。
+
+## 发布前的环境回归
+
+在正常登录终端安装当前候选。不要给验收命令额外补入用户 PATH。默认缓存下先在完整 Git 检出目录执行以下命令，全部通过再标记正式版本。`release_audit.py` 读取 Git 暂存区，应先核对已暂存的内容。使用托管安装的无 Git 副本时回到源码仓库做发布审计。
+
+```sh
+scripts/setup.sh
+env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/setup.sh --check
+env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/beauty test
+env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/release_audit.py
+CHECK="$HOME/beauty-minimal-$(date +%Y%m%d-%H%M%S)"
+env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/beauty smoke "$CHECK"
+env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/beauty verify "$CHECK/新片 with spaces" s01
+```
+
+确认匿名查询范围仅为本仓库的公开 HTTPS 标签。更新涉及下载时，再测试正常镜像、下载失败、哈希错误和无下载的缓存命中。客户不能被要求登录 GitHub 或把凭证放进镜像地址。

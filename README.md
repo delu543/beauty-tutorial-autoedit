@@ -6,7 +6,7 @@
 
 ## 第一次用
 
-复制下面整段，发给有本地文件和终端权限的 Codex。无需 GitHub 账号。首次安装需要联网和磁盘空间。支持 macOS 与 Linux 的 POSIX 环境，当前在 Apple 芯片 Mac 上验收。
+复制下面整段，发给有本地文件和终端权限的 Codex。仓库保持 **Public**，客户安装与更新均通过公开 HTTPS 完成，无需登录 GitHub 或提供令牌。首次安装需要联网和磁盘空间。支持 macOS 与 Linux 的 POSIX 环境，当前在 Apple 芯片 Mac 上验收。
 
 ```text
 请在这台电脑的 Codex 里安装我的美妆自动剪辑工具，仓库是 https://github.com/delu543/beauty-tutorial-autoedit 。
@@ -87,6 +87,12 @@ scripts/beauty verify "$P" v01
 - [工程字段和输出](references/project.md) 与 [合成示例](assets/episode.example.json) 对照阅读。已有项目只调整本期配置，保留原媒体与风格，换新的运行名。核验旧版时自动读取制作当时的快照。更换素材、风格或引擎时另建项目或独立检出旧版本。
 - `runs/v01/delivery` 内按授权选择文件交付。把 `practice.zip` 解压再打开其中的 `index.html`，保留相对目录。在可播放本地 H.264/AAC 的浏览器使用。系统文件预览器可能阻止脚本。
 - [导演判断](references/direction.md) · [实拍与版式](references/visuals.md) · [声音](references/audio.md) · [防退化验收](references/regression-guard.md) · [升级和发布](references/maintenance.md) · [依赖许可](licenses/README.md) · [变更记录](CHANGELOG.md)。
+
+## 国内网络与精简 PATH
+
+从 v1.1.1 起，首次装机可指定两个独立的 HTTPS 镜像。模型用 `HF_ENDPOINT`，字体用 `BEAUTY_FONTS_ENDPOINT`。默认分别是 `https://huggingface.co` 和 `https://raw.githubusercontent.com/google/fonts`。请使用可信、提供相同固定版本文件的镜像。无论从哪里下载，都必须匹配原始 SHA-256。镜像地址不能带口令或访问令牌。[镜像格式和分步排错](references/onboarding.md#国内网络首次装机)可直接交给 Codex 处理。
+
+安装器将 FFmpeg、FFprobe、Node 和 npm 的位置固定在当前版本的运行目录，随后自动用精简 PATH 复查。无需修改 Shell 配置。若系统升级后移动了程序，在当前版本的技能根目录重新运行 `scripts/setup.sh`。复查命令为 `env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/setup.sh --check`，默认安装应显示 `PASS environment 7/7`。手动设置了自定义缓存目录时，保持该目录设置一致。
 
 ## 装机故障
 

@@ -11,7 +11,14 @@ case "$BEAUTY_HOME/" in "$ROOT/"*) echo "Keep the runtime outside the repository
 export BEAUTY_HOME
 unset PYTHONPATH PYTHONHOME NODE_OPTIONS
 PY="$BEAUTY_HOME/venv/bin/python"
-export PATH="$BEAUTY_HOME/bin:$BEAUTY_HOME/venv/bin:$PATH" NODE_PATH="$BEAUTY_HOME/node/node_modules"
+# Use vetted tool links first, then the release's own binaries. The last directories
+# help with first install or repair without executing shell profiles.
+TOOLS="$BEAUTY_HOME/toolchain"
+export PATH="$TOOLS:$BEAUTY_HOME/bin:$BEAUTY_HOME/venv/bin:$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.linuxbrew/bin:/usr/sbin:/sbin"
+export NODE_PATH="$BEAUTY_HOME/node/node_modules"
+if [ -z "${BEAUTY_CHROME:-}" ] && [ -x "$TOOLS/browser" ]; then
+    export BEAUTY_CHROME="$TOOLS/browser"
+fi
 export PLAYWRIGHT_BROWSERS_PATH="$BEAUTY_HOME/browsers" HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 PYTHONNOUSERSITE=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 umask 077
