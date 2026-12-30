@@ -60,7 +60,7 @@ def inspect(name, blob, forbid, mode):
     ):
         errors.append("unapproved_file_or_media")
     if re.search(
-        r"(?i)(?:^|/)(?:project|reply|answers|customer|client|secrets|credentials|episode|profile\.private)\.json$",
+        r"(?i)(?:^|/)(?:project|reply|answers|customer|client|secrets|credentials|intake|engine-lock|episode|profile\.private)\.json$",
         name,
     ):
         errors.append("local_data")

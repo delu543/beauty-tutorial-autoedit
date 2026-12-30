@@ -7,12 +7,14 @@ import platform
 import subprocess
 from pathlib import Path
 
+from . import __version__
+
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path(
     os.getenv("BEAUTY_HOME")
     or Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache")
     / "beauty-tutorial-autoedit"
-    / ("1.0-" + platform.system() + "-" + platform.machine())
+    / (__version__ + "-" + platform.system() + "-" + platform.machine())
 ).resolve()
 NATIVE = HOME / "bin" / "overlay.so"
 W, H, FPS, RATE = 3840, 2160, 25, 48000

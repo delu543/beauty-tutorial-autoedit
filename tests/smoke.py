@@ -1,6 +1,8 @@
 """Rehearse via public commands from an arbitrary working directory."""
 
 import os
+import sys
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -16,14 +18,41 @@ def run(root):
         cmd(ROOT / "scripts/beauty", *args, cwd=root)
 
     project = root / "新片 with spaces"
-    invoke("init", project, "--example")
-    generate(project)
-    before = {p.name: sha(p) for p in (project / "inputs").iterdir()}
-    invoke("inspect", project, "scene.mp4")
-    invoke("transcribe", project, "voice.wav")
-    require(
-        isinstance(read(project / "notes/voice-speech/draft.json"), list), "ASR invocation failed"
+    synthetic = root / "selected"
+    media = synthetic / "inputs"
+    media.mkdir(parents=True)
+    generate(synthetic)
+    before = {p.name: sha(p) for p in media.iterdir()}
+    cmd(
+        sys.executable,
+        "-I",
+        "-B",
+        ROOT / "scripts/client.py",
+        "start",
+        "--offline",
+        "--project",
+        project,
+        "--",
+        media,
+        media / "voice.wav",
+        cwd=root,
     )
+    inventory = read(project / "notes/intake.json")
+    require(
+        len(inventory["files"]) == 4 and len(inventory["duplicates"]) == 1, "Attachment routing"
+    )
+    mapping = {Path(f["original"]).name: f["file"] for f in inventory["files"]}
+    # The synthetic episode here substitutes for the agent's editorial decisions.
+    config = read(ROOT / "assets/episode.example.json")
+    config["profile"] = read(project / "project.json")["profile"]
+    config["media"] = {key: mapping[name] for key, name in config["media"].items()}
+    dump(project / "project.json", config)
+    cmd(sys.executable, "-I", "-B", ROOT / "scripts/client.py", "resume", project, cwd=root)
+    invoke("inspect", project, mapping["scene.mp4"])
+    invoke("transcribe", project, mapping["voice.wav"])
+    draft = project / "notes" / (Path(mapping["voice.wav"]).stem + "-speech") / "draft.json"
+    require(isinstance(read(draft), list), "ASR invocation failed")
+    print("PASS attachment intake, deduplication, project lock and resume", flush=True)
     invoke("brief", root / "brief")
     invoke("prepare", project, "preview")
     preview = project / "runs/preview"
@@ -91,7 +120,7 @@ def run(root):
     (isolated / "practice").rename(isolated / "delivery")
     (isolated / "qc").mkdir()
     cmd("node", ROOT / "scripts/test-viewer.cjs", isolated, 8, 6, 4)
-    require(before == {p.name: sha(p) for p in (project / "inputs").iterdir()}, "Source changed")
+    require(before == {p.name: sha(p) for p in media.iterdir()}, "Source changed")
     render = read(q / "codecs.json")
     if os.environ.get("BEAUTY_ENCODER") == "libx264":
         require(render == ["libx264"] * 2, "Expected software encodes")

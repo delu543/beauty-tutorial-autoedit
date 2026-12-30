@@ -86,3 +86,10 @@ tmp/
 project.json
 answers*.json
 *manifest.local*
+
+engine-lock.json
+inputs/
+notes/
+runs/
+intake.json
+BeautyProjects/

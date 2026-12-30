@@ -40,6 +40,10 @@ def create(destination, name="calm-editorial-beauty", example=False):
     for f in ("style.json", "PROFILE.md"):
         shutil.copyfile(profile / f, dest / "profile" / f)
     dump(dest / "project.json", config)
+    release = ROOT / "release.json"
+    dump(
+        dest / "engine-lock.json", {"version": read(release)["version"], "manifest": sha(release)}
+    )
     print("Created:", dest)
     return dest
 

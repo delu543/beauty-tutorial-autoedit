@@ -1,4 +1,6 @@
 interface:
-  display_name: "美妆教学剪辑"
-  short_description: "按手法与判断组织实拍，制作双版美妆教程、图卡与离线跟练页"
-  default_prompt: "用 $beauty-tutorial-autoedit 处理这期美妆教学，先核对原声、手法和素材授权，再按项目要求交片。"
+  display_name: "美妆自动剪辑"
+  short_description: "把一期素材一起发来，说自动剪辑，交付成片、字幕、跟练卡和离线练习页"
+  default_prompt: "用 $beauty-tutorial-autoedit 自动剪辑这期素材。保留真实肤质、专业判断和完整手法，完成剪辑和质检。"
+policy:
+  allow_implicit_invocation: true

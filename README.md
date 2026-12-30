@@ -1,32 +1,54 @@
-# Beauty Tutorial Autoedit
+# 美妆自动剪辑 · Beauty Tutorial Autoedit
 
-**v1.0.0 · 真人美妆教学的本地工作台与 Agent Skill**
+**第一次粘贴安装提示词。以后把素材发给 Codex，说「自动剪辑」。**
 
-创作者说清为什么，观众看清落在哪一笔。以经过审片的第三版为质量基准，保留实拍、本人原声和可回看的示范。默认风格为 [平静干货 · 现代美妆杂志](profiles/calm-editorial-beauty/PROFILE.md)。
+适用于真人妆教、好物口播和线上美妆示范课。默认保留真实肤质、完整手法和创作者的原声判断。输出 4K 与 1080p 视频、字幕、横竖跟练卡和离线镜前跟练页。
 
-Agent 读 [SKILL.md](SKILL.md) 组织选镜与听审。引擎把经过核对的时间线、落点与旁注制作成 4K、1080p、SRT、两套跟练图卡和离线镜前练习包。脚本不猜测脸型、产品色号、选镜或客户立场。
+## 第一次用
 
-## 新电脑三步
+复制下面整段，发给有本地文件和终端权限的 Codex。无需 GitHub 账号。首次安装需要联网和磁盘空间。支持 macOS 与 Linux 的 POSIX 环境，当前在 Apple 芯片 Mac 上验收。
 
-面向 macOS 或 Linux 的 POSIX shell。准备私库读取权限和 Git，推荐 Python 3.12，支持 3.11。只有其他版本时尝试通过 uv 或 Python 3 的 pip 引导安装。首次装机需联网下载公开依赖。准备数 GB 可用空间，长片另留工作空间。以下 OWNER 换成仓库所有者，命令在同一终端中依次运行。
+```text
+请在这台电脑的 Codex 里安装我的美妆自动剪辑工具，仓库是 https://github.com/delu543/beauty-tutorial-autoedit 。
 
-1. 获取完整仓库，进入根目录。
+请直接用公开 HTTPS 读取仓库和 README，在临时目录检出最新正式版 v1.x.x，核对来源后执行 python3 -I -B scripts/client.py install。依赖安装、环境检查和技能识别都由你完成，不需要我操作终端或登录 GitHub。保留已有文件和其他技能，不要上传我的素材。
 
-```sh
-git clone git@github.com:OWNER/beauty-tutorial-autoedit.git
-cd beauty-tutorial-autoedit
+以后我发素材说“自动剪辑”，请调用 beauty-tutorial-autoedit，自动区分原片、旁白、参考片和笔记，按已验证的美妆标准剪完并质检。新片自动检查这个仓库的正式更新，复剪保护旧版。只有缺少关键素材或必须由我决定时才问我。
+
+装好后只告诉我能否使用，以及下一步怎么发素材。
 ```
 
-2. 初始化独立环境并复查。运行时放在仓库外的用户缓存内，可先设置绝对路径 `BEAUTY_HOME` 并在后续终端保持一致。
+## 以后怎么发素材
+
+把这一期的原片、旁白、参考片、图片、手写笔记一起发到同一个对话。缺哪类都可以先发已有的。文件多、视频很大或对话无法读取原文件时，给出这期素材的本地文件夹路径。使用本地路径可以避免把整段原片作为聊天附件提交。
+
+| 你要做的事 | 可以直接这样说 |
+| --- | --- |
+| 正常出片 | 自动剪辑 |
+| 素材分几次发 | 先说「等我发完」，最后说「发完了，自动剪辑」 |
+| 指定偏好 | 自动剪辑。保留我讲为什么要换色号那段，产品包装别停太久 |
+| 复剪 | 把上一版眼妆示范多留两秒，保留原版 |
+| 只要意见 | 先给我判断，别开剪 |
+
+如果刚安装的技能还没有出现在会话里，重新打开 Codex 或新建对话，再说「用 $beauty-tutorial-autoedit 自动剪辑」。客户无需分轨、打时间码、写工程文件或手动更新。
+
+**素材怎么保管**　默认每个新项目单独放入 `~/BeautyProjects`，只处理明确提供的文件或目录。安装器和制作脚本不会把客户资料传到 GitHub。聊天附件及 Agent 的处理范围由所用客户端和服务决定。项目里的原片副本、旁白、笔记和交付请自行妥善保管。
+
+**什么时候更新**　托管安装只在开新片时检查此仓库的正式 v1 系列标签，下载后先校验、装机、测试，成功才切换。没有后台常驻进程。离线用上一个已安装版本。工作中的项目继续使用原来的规则。详细步骤见 [客户安装与更新](references/onboarding.md)。
+
+---
+
+## 维护者与其他 Agent
+
+[SKILL.md](SKILL.md) 组织听审、选镜、时间轴与交付。引擎执行可验证的制作动作。镜头语义、手法边界和语音准确性需要逐片判断。原始风格包见 [平静干货 · 现代美妆杂志](profiles/calm-editorial-beauty/PROFILE.md)。
+
+以下是手工检出方式，适合开发、固定版本或接入其他客户端。它会跟随所选检出目录，保留本地改动，不走客户自动升级路径。建议 Python 3.12，支持 3.11。
 
 ```sh
+git clone https://github.com/delu543/beauty-tutorial-autoedit.git
+cd beauty-tutorial-autoedit
 scripts/setup.sh
 scripts/setup.sh --check
-```
-
-3. 关联 Skill，跑合成素材验收。每次使用全新测试目录，桌面客户端重载后即可发现技能。
-
-```sh
 python3 scripts/install_skill.py codex
 scripts/beauty test
 DEMO="$HOME/beauty-smoke-$(date +%Y%m%d-%H%M%S)"

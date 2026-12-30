@@ -18,6 +18,7 @@ def main():
         "transcribe",
         "brief",
         "init",
+        "intake",
         "smoke",
         "test",
     ):
@@ -25,6 +26,8 @@ def main():
         if name == "test":
             continue
         sub.add_argument("project")
+        if name == "intake":
+            sub.add_argument("files", nargs="+")
         if name == "init":
             sub.add_argument("--profile", default="calm-editorial-beauty")
             sub.add_argument("--example", action="store_true")
@@ -37,6 +40,12 @@ def main():
         if name == "brief":
             sub.add_argument("--questions")
     a = parser.parse_args()
+    if a.action == "intake":
+        from engine.baseline import verify
+        from engine.intake import ingest
+
+        verify()
+        return ingest(a.project, a.files)
     if a.action == "init":
         from scripts.new_project import create
 

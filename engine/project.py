@@ -44,6 +44,12 @@ def captions(cues):
 class Project:
     def __init__(self, directory, snapshot=None):
         self.base = external(directory)
+        lock = within(self.base, "engine-lock.json")
+        if lock.is_file():
+            require(
+                read(lock)["manifest"] == sha(ROOT / "release.json"),
+                "Different engine. Use scripts/client.py resume with this project.",
+            )
         history = within(self.run_path(snapshot), "work") if snapshot else None
         self.file = (
             within(history, "episode.json") if history else within(self.base, "project.json")
