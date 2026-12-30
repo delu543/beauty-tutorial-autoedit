@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#FFFCF6">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; connect-src 'none'; base-uri 'none'">
+<title>剪前沟通 ｜ 剪前小问卷</title>
+<style>
+@@FONT@@
+
+:root{--ivory:#fffcf6;--dark:#21342e;--pine:#204b40;--thinline:#deddd2;--dim:#5a635e;--rust:#98472f;--tint:#edf2eb;--serif:LocalSerif,serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:#f1efe9;color:var(--dark);font:16px/1.6 LocalSans,sans-serif;margin:0;text-rendering:optimizeLegibility}
+p,h1,h2,h3{margin:0}
+main{max-width:772px;margin: clamp(0px,3vw,46px) auto;border-top:5px solid var(--pine);background:var(--ivory);box-shadow:0 12px 66px rgba(68,55,25,.068);padding:0 clamp(24px,5.5vw,60px) 18px}
+header{position:relative;padding:34px 0 21px}
+.crest{width:clamp(112px,20vw,164px);position:absolute;right:3px;top:18px;pointer-events:none}
+.byline{color:var(--pine);font-size:14px;letter-spacing:.1em;font-weight:600}
+.byline i{padding:0 12px;color:#b2926d;font:italic 17px LocalSerif,serif}
+h1{font:700 clamp(31px,5.5vw,41px)/1.32 var(--serif);margin:7px 0 14px;letter-spacing:.012em}
+.intro,.help,.small,.rest,.backup{color:var(--dim);font-size:14.5px;line-height:1.7}
+.intro{max-width:38em;font-size:15px}
+button,input,textarea{color:inherit;font:inherit}
+button,.choice,input[type=radio],input[type=checkbox]{cursor:pointer}
+button{border:0;background:none;padding:0;min-height:43px}
+:focus-visible{outline:3px solid #ab563e;outline-offset:3px}
+button:disabled{opacity:.48;cursor:default}
+nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+nav button{font-weight:500;border-bottom:2px solid var(--thinline);color:var(--dim);font-size:14px;text-align:center;transition:border .12s}
+
+nav button[aria-current=step]{font-weight:650;color:var(--pine);border-color:var(--pine)}
+
+section{scroll-margin-top:12px}
+section:focus,h2:focus{outline:0}
+.question{padding:25px 0 26px;border-bottom:1px solid var(--thinline)}
+h2,h3{font-size:19px;line-height:1.5;letter-spacing:.005em;font-weight:610}
+h2{display:flex;align-items:baseline;gap:13px}
+h2 i{font:normal 22px/1.2 LocalSerif,serif;color:var(--rust);flex:none}
+.help{margin:8px 0 0}
+.formrow{display:flex;align-items:flex-start;gap:14px}
+.formrow>label{min-width:0;flex:1}
+label>.name{display:block;font-size:14px;font-weight:550;margin:16px 0 6px;color:var(--pine)}
+textarea,input[type=text]{display:block;color:var(--dark);width:100%;min-width:0;resize:vertical;margin:0;border:1px solid #cfcfc2;background:#fffefb;border-radius:9px;padding:12px 14px;line-height:1.6;font-size:16px;appearance:none}
+textarea{min-height:80px}
+textarea::placeholder,input::placeholder{color:#798077;opacity:1;font-size:15px}
+textarea:focus,input[type=text]:focus{border-color:var(--pine);outline:none;box-shadow:0 0 0 3px #204b4012}
+.field{margin-top:14px}
+.choice{display:block;position:relative;min-width:0}
+.choice input{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+.picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:15px}
+.picks.three .choice:last-child{grid-column:1/-1}
+.tile{display:flex;flex-direction:column;align-items:stretch;justify-content:center;height:100%;border-radius:9px;border:1px solid #d3d3c6;background:#fffefa;padding:11px 13px;transition:background .12s,border-color .12s}
+.opt{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500;line-height:1.45}
+.opt b{display:grid;place-items:center;flex:none;width:23px;height:23px;color:var(--pine);background:#e8efe7;border-radius:50%;font:600 13px/1.1 LocalSerif,serif}
+.choice input:checked+.tile{border:1px solid var(--pine);background:var(--tint);box-shadow:inset 0 0 0 .65px var(--pine)}
+.choice input:checked+.tile b{background:var(--pine);color:white}
+.choice input:focus-visible+.tile{outline:3px solid var(--rust);outline-offset:2px}
+.vis{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.vis .tile{justify-content:flex-start;padding:7px}
+.vis img{display:block;border-radius:5px;width:100%;height:auto}
+.vis .opt{margin:9px auto 4px}
+.vis .opt b{font-size:14px}
+.small,.rest{font-size:13px}
+.after{margin:5px 0 -8px;display:flex;align-items:center;gap:12px}
+.after .clear{margin-left:auto;white-space:nowrap;flex-shrink:0;font-size:13px;min-height:35px;color:var(--pine);text-decoration:underline;text-decoration-color:#87958d;text-underline-offset:3px}
+.after .clear:disabled{visibility:hidden}
+.note{display:flex;align-items:center;gap:8px;margin-top:13px;font-size:14px;cursor:pointer}
+.note input{width:19px;height:19px;accent-color:var(--pine);margin:0}
+.controls{display:flex;align-items:center;gap:18px;padding:21px 0 13px}
+.primary,.outline{display:inline-flex;align-items:center;justify-content:center;font-weight:580;border-radius:9px;border:1px solid var(--pine);min-height:48px;padding:10px 22px;font-size:15px;line-height:1.35}
+.primary{background:var(--pine);color:#fffefa}
+.outline{color:var(--pine);font-weight:500}
+.controls .primary{min-width:164px;margin-left:auto}
+.plain{font-size:14px;color:var(--pine);font-weight:500}
+.primary .arrow{font-size:18px;margin-left:14px}
+.rest{display:flex;align-items:center;gap:7px;padding-bottom:5px}
+.rest svg{flex:none}
+.backup{background:var(--tint);padding:13px}
+#end{padding-top:15px}
+#end h2{font-family:var(--serif);font-size:26px}
+#result{background:#fffefa;min-height:206px;margin:18px 0 0;line-height:1.75;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical}
+.send{display:flex;gap:12px;align-items:center;margin-top:17px}
+.send .primary{flex:1}
+#feedback{background:var(--tint);padding:10px 13px;margin-top:12px;border-radius:7px;font-size:14px;color:var(--pine)}
+@media (hover:hover){.primary:hover{background:#335e50}.tile:hover,.outline:hover{border-color:var(--pine);background:#f0f2ea}.plain:hover,.clear:hover,nav button:hover{color:var(--rust)}}
+@media (max-width:775px){
+ body{background:var(--ivory)}
+ main{margin:0 auto;box-shadow:none;padding-bottom:max(15px,env(safe-area-inset-bottom))}
+}
+@media(max-width:590px){
+ main{padding-inline:clamp(16px,5.2vw,24px);border-top-width:4px}
+ header{padding:20px 0 10px}.byline{font-size:13px}
+ .crest{width:clamp(77px,24vw,110px);top:14px;right:0}
+ h1{margin:6px 0 10px;font-size:clamp(23px,7.25vw,31px)}
+ .intro,.help{font-size:14px}.intro{line-height:1.65}
+ nav{gap:7px}nav button{font-size:13px;min-height:40px}
+ .question{padding:20px 0 21px}h2{font-size:17px;gap:8px}h2 i{font-size:18px}
+ .formrow{display:block}label>.name{margin:11px 0 5px}
+ .picks{grid-template-columns:1fr;gap:7px;margin-top:11px}
+ .tile{padding:10px 12px}.opt{font-size:15px}
+ .vis{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .vis .tile{padding:4px}.vis .opt{font-size:12.5px;gap:3px;margin:7px auto 4px;text-align:center}
+ .vis .opt b{width:16px;height:16px;font-size:11px}
+ .controls{gap:9px;padding:17px 0 12px}.controls .primary{min-width:125px;padding:10px 13px}
+ .controls .small{font-size:12px}.rest{align-items:baseline;font-size:12.5px;line-height:1.55}
+ .send{gap:8px}.send .primary,.send .outline{padding:10px 12px;font-size:14px}
+ textarea, input[type=text]{padding:10px 12px}textarea{min-height:69px}.formrow textarea{height:70px}.intro{font-size:13.5px}.question{padding:17px 0}.help{margin-top:6px}.after{margin-top:3px}.controls{padding-top:13px}.rest{font-size:12px}
+}
+@media(max-width:366px){.vis .opt{flex-direction:column;gap:4px;font-size:12px}.controls .primary{min-width:100px}.primary .arrow{display:none}}
+@media print{
+ main{margin:0;box-shadow:none}
+ main section[data-step][hidden]{display:block!important}
+ header{padding:12px 0}.question{break-inside:avoid}
+ .controls,nav,.rest,.after,#end,.backup{display:none!important}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <img class="crest" alt="" src="@@BRUSH@@">
+ <p class="byline">妆教<i>/</i>剪前小问卷</p>
+ <h1>这一次，想教会大家什么？</h1>
+ <p class="intro" id="intro">老师，想听听哪几秒对你最重要。凭印象聊就好。<br>约 2 分钟，可以跳题，不用重看片子。</p>
+</header>
+<p class="backup" id="backup">可以直接在微信里回语音。第 3～5 题也可以只回题号和字母。用浏览器打开本文件，能把答案整理成一条回复。</p>
+<nav id="chapters" aria-label="切换问题" hidden>
+ <button type="button" data-to="0">你的经验</button>
+ <button type="button" data-to="1">看个例子</button>
+ <button type="button" data-to="2">确认细节</button>
+</nav>
+<section data-step="0" aria-label="你的经验">
+ <div class="question">
+   <h2 id="first"><i>01</i>@@TITLE1@@</h2>
+   <p class="help" id="why">为什么选这一步？如果有一步你会特意省掉，也想听听原因。</p>
+   <div class="field"><textarea id="key" rows="2" aria-labelledby="first" aria-describedby="why" placeholder="我会把时间留给……因为……"></textarea></div>
+ </div>
+ <div class="question">
+   <h2><i>02</i>@@TITLE2@@</h2>
+   <p class="help">一句话、一个动作都行。只说一处也好。</p>
+   <div class="formrow">
+    <label><span class="name">原版最想保留</span><textarea id="keep" rows="2" placeholder="哪一刻你觉得特别像自己？"></textarea></label>
+    <label><span class="name">这次想换个做法</span><textarea id="change" rows="2" placeholder="上一次，哪一处你还想讲得更明白？"></textarea></label>
+   </div>
+ </div>
+</section>
+<section data-step="1" aria-label="看个例子">
+ <div class="question" role="group" aria-labelledby="timing">
+  <h2 id="timing"><i>03</i>@@TITLE3@@</h2>
+  <div class="picks">@@OPTIONS3@@</div>
+  <div class="after"><span class="small">举个例子，选你最想让大家看到的。</span><button type="button" class="clear" data-clear="q3" aria-label="取消第 3 题的选择" disabled>取消选择</button></div>
+ </div>
+ <div class="question" role="group" aria-labelledby="looks">
+  <h2 id="looks"><i>04</i>@@TITLE4@@</h2>
+  <p class="help">假设你说“从这里往外带”。只看提示方式就好。</p>
+  <div class="picks vis">@@OPTIONS4@@</div>
+  <div class="after"><span class="small">按第一感觉选，也可以交给我们。</span><button type="button" class="clear" data-clear="q4" aria-label="取消第 4 题的选择" disabled>取消选择</button></div>
+ </div>
+</section>
+<section data-step="2" aria-label="确认细节">
+ <div class="question" role="group" aria-labelledby="time">
+  <h2 id="time"><i>05</i>@@TITLE5@@</h2>
+  <div class="picks three">@@OPTIONS5@@</div>
+  <div class="after"><span class="small">这里只说化妆用时。</span><button type="button" class="clear" data-clear="q5" aria-label="取消第 5 题的选择" disabled>取消选择</button></div>
+ </div>
+ <div class="question">
+  <h2 id="boundaries"><i>06</i>@@TITLE6@@</h2>
+  <p class="help" id="special">比如有句话要原样留下，有段画面不能用，或是产品露出、片长有要求。</p>
+  <div class="field"><textarea id="limits" aria-labelledby="boundaries" aria-describedby="special" rows="3" placeholder="想提醒我们的都可以写在这里。"></textarea></div>
+  <label class="note" id="noneLabel" hidden><input type="checkbox" id="none">这次没有特别要求</label>
+ </div>
+</section>
+<div class="controls" id="controls" hidden>
+ <button type="button" class="plain" id="prev" hidden>上一步</button>
+ <span class="small" id="count" aria-live="polite"></span>
+ <button type="button" class="primary" id="next"><span id="nextText">下一步</span><span class="arrow" aria-hidden="true">→</span></button>
+</div>
+<section id="end" hidden aria-labelledby="finish">
+ <h2 id="finish" tabindex="-1">看看这条回复</h2>
+ <p class="help" id="notice">确认后复制，回微信粘贴给剪辑师就好。略过的问题不会写进回复。</p>
+ <textarea id="result" readonly rows="8" aria-label="给剪辑师的回复"></textarea>
+ <div class="send">
+  <button type="button" class="primary" id="copy">复制回复</button>
+  <button type="button" class="outline" id="save">保存为文本</button>
+ </div>
+ <p id="feedback" role="status" hidden></p>
+ <div class="controls"><button type="button" class="plain" id="back">← 返回修改</button></div>
+</section>
+<p class="rest" id="privacy" hidden>
+ <svg width="11" height="13" fill="none" stroke="currentColor" viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.8"/><path d="M3 6V4a3 3 0 0 1 6 0v2m-3 3v1.5"/></svg>
+ 答案只在本页整理，不会自动发送。关闭前请复制或保存。
+</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const steps=[...document.querySelectorAll('[data-step]')];
+const nav=[...document.querySelectorAll('[data-to]')];
+const clears=[...document.querySelectorAll('[data-clear]')];
+let page=0;
+const read=id=>$(id).value.trim();
+function choice(n) {
+ const active=document.querySelector('input[name="q'+n+'"]:checked');
+ return active ? active.value+' · '+active.dataset.caption : '';
+}
+function response() {
+ const lines=[];
+ let count=0;
+ function part(title,detail) {
+   if(detail) lines.push(title+'　'+detail);
+ }
+ const keep=read('keep'), change=read('change');
+ const items=[read('key'),keep||change,choice(3),choice(4),choice(5),read('limits')||($('none').checked?'这次没有特别要求':'')];
+ part('赶时间的取舍',items[0]);
+ part('原版想留',keep);part('这次想改',change);
+ part('示范节奏',items[2]);part('画面提示',items[3]);
+ part('用时表述',items[4]);part('剪辑提醒',items[5]);
+ count=items.filter(Boolean).length;
+ return {count,body:count?'剪前回复\n\n'+lines.join('\n\n'):''};
+}
+function sync() {
+ const hasLimit=!!read('limits');
+ if(hasLimit) $('none').checked=false;
+ $('noneLabel').hidden=hasLimit;
+ $('count').textContent='已答 '+response().count+' / 6';
+ for(const button of clears) button.disabled=!choice(button.dataset.clear.slice(1));
+}
+function show(next,focus=true) {
+ page=next;
+ const end=page===3;
+ steps.forEach((s,i)=>s.hidden=i!==page);
+ nav.forEach((b,i)=>i===page?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));
+ $('prev').hidden=page===0;
+ $('nextText').textContent=page===2?'整理回复':'下一步';
+ $('controls').hidden=end;
+ $('end').hidden=!end;
+ $('intro').hidden=end;
+ $('feedback').hidden=true;
+ if(end){
+   const {body}=response();
+   $('result').value=body;
+   $('result').hidden=!body;
+   $('copy').disabled=$('save').disabled=!body;
+   $('finish').textContent=body?'看看这条回复':'还没有填写内容';
+   $('notice').textContent=body?'确认后复制，回微信粘贴给剪辑师就好。略过的问题不会写进回复。':'点上方任意一栏补几句，也可以直接用微信语音说说你最想保留的一笔。';
+   if(body){
+     $('result').style.height='auto';
+     $('result').style.height=Math.min(560,Math.max(200,$('result').scrollHeight+4))+'px';
+     $('result').scrollTop=0;
+   }
+ }
+ sync();
+ if(focus){
+   const heading=end?$('finish'):steps[page].querySelector('h2');
+   heading.tabIndex=-1;
+   heading.focus({preventScroll:true});
+   window.scrollTo(0,0);
+ }
+}
+for(const b of nav)b.addEventListener('click',()=>show(Number(b.dataset.to)));
+$('next').addEventListener('click',()=>show(Math.min(3,page+1)));
+$('prev').addEventListener('click',()=>show(Math.max(0,page-1)));
+$('back').addEventListener('click',()=>show(2));
+for(const b of clears)b.addEventListener('click',()=>{
+ const input=document.querySelector('input[name="'+b.dataset.clear+'"]:checked');
+ if(input){input.checked=false;input.focus({preventScroll:true})}
+ sync();
+});
+document.addEventListener('input',sync);
+document.addEventListener('change',sync);
+function hint(msg){
+ $('feedback').hidden=false;
+ $('feedback').textContent=msg;
+}
+$('copy').addEventListener('click',async()=>{
+ const area=$('result'), body=area.value;
+ if(!body)return;
+ let ok=false;
+ try {
+   await navigator.clipboard.writeText(body);ok=true;
+ } catch {
+   try {
+     area.focus();area.select();area.setSelectionRange(0,body.length);
+     ok=document.execCommand('copy');
+   } catch {}
+ }
+ if(area.value===body)hint(ok?'已复制。请回到微信，粘贴发给剪辑师。':'浏览器未允许复制。请长按上面的文字，全选并复制，或保存为文本。');
+});
+$('save').addEventListener('click',()=>{
+ if(!$('result').value)return;
+ try {
+   const link=document.createElement('a');
+   const url=URL.createObjectURL(new Blob(['\ufeff',$('result').value],{type:'text/plain;charset=utf-8'}));
+   link.href=url;link.download='剪辑回复.txt';
+   document.body.appendChild(link);link.click();link.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),45000);
+   hint('请检查浏览器的下载记录。如果没有文件，复制上面的文字也可以。');
+ } catch {hint('当前浏览器不支持保存文件，请复制上面的回复。')}
+});
+show(0,false);
+$('backup').hidden=true;
+$('chapters').hidden=$('privacy').hidden=false;
+</script>
+</body>
+</html>

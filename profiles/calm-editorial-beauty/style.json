@@ -1,0 +1,10 @@
+{
+  "id": "calm-editorial-beauty", "version": "1.0.0", "schema": 1,
+  "palette": {"porcelain":"#FAF5EF","ivory":"#FFF3DD","accent":"#F0D5B8","warm":"#EFD3B0","text":"#FFFCF8","muted":"#D0C0B8","rose":"#CE5263","ink":"#2B2827","paper":"#362D2D"},
+  "faces": {"sans":"sans","serif":"serif","numeral":"grotesk","display":"book"},
+  "type": {"subtitle":59,"subtitle_weight":520,"subtitle_cy":952,"chapter":42,"label":51,"note":42,"heading":96},
+  "motion": {"max_push":0.04,"fade":0.25,"chapter_seconds":2.62,"board_fade":0.32},
+  "marks": {"stroke":3.4,"mist_opacity":0.45,"max_arrow":0.12,"align_max_px":3},
+  "audio": {"target":-14.5,"speech":-14.65,"bed":-35.1,"ceiling":-2.1,"edge_limit":-32,"edge_ms":8,"highpass":64,"eq":[350,1.1,-0.38],"bed_eq":[2350,0.85,-1.85]},
+  "delivery":{"fps":25,"landscape":[3840,2160],"mobile":[1800,2400],"sheet_interval":0.4,"mobile_width":390}
+}
