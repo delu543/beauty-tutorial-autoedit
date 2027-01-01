@@ -63,6 +63,12 @@ def run(root):
     invoke("render", project, "s01")
     candidate = project / "runs/s01"
     q = candidate / "qc"
+    editorial = read(q / "editorial.json")
+    reasons = [x["issue"] for x in editorial["items"]]
+    require(any("对白不匹配" in item for item in reasons), "Test tones were accepted as speech")
+    require(any("遮挡" in item for item in reasons), "No annotation check")
+    require(any("离手" in item for item in reasons), "No gesture check")
+    require(not (q / "review.json").exists() and editorial["review_required"], "Fabricated review")
     require(read(q / "cut-alerts.json") == [] and len(read(q / "edges.json")) == 4, "Bad cuts")
     require(len(read(q / "browser.json")["tested"]) == 6, "Missing browser exercise")
     require(len(read(q / "layers.json")) == 12, "Expected 12 layers")
@@ -132,6 +138,7 @@ def run(root):
         "cards": [4, 4],
         "chapters": 6,
         "cut_alerts": read(q / "cut-alerts.json"),
+        "requires_review": len(reasons),
         "extracted": True,
         "layers": len(read(q / "layers.json")),
         "samples": read(q / "film-4k-decode.json")["samples"],

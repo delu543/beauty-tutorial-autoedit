@@ -279,6 +279,7 @@ def evidence(run):
             "mix.json",
             "codecs.json",
             "color.json",
+            "editorial.json",
         ]
     }
 
@@ -287,12 +288,30 @@ def seal(p, run):
     packages(p, run)
     manifest = inventory(run / "delivery")
     dump(run / "qc/checksums.json", manifest)
+    from .editorial import report
+
+    pending = report(p)
+    for item in read(run / "qc/layers.json"):
+        if item.get("hidden"):
+            n = len(pending["items"]) + 1
+            first = item["path"].index(None)
+            pending["items"].append(
+                dict(
+                    id=f"Q{n:04d}",
+                    issue="局部跟踪失去纹理，已隐藏标注，请重选或改手动",
+                    hidden=item["hidden"],
+                    time=round(item["from"] + first / p.canvas.fps, 3),
+                )
+            )
+    dump(run / "qc/editorial.json", pending)
     dump(run / "qc/evidence.json", evidence(run))
     dump(
         run / "qc/review-template.json",
         {
             "candidate": sha(run / "qc/evidence.json"),
             "reviewer": "",
+            "role": "",
+            "decisions": {i["id"]: "" for i in pending["items"]},
             "normal_speed_listening": False,
             "compare_raw_skin": False,
             "gestures_and_occlusion": False,
@@ -302,10 +321,10 @@ def seal(p, run):
             "notes": "",
         },
     )
-    print("PASS archives, hashes | human review pending:", run / "delivery", flush=True)
+    print("PASS archives, hashes | candidate only, review pending:", run / "delivery", flush=True)
 
 
-def recheck(p, run):
+def recheck(p, run, handoff=False):
     require(
         inventory(run / "delivery") == read(run / "qc/checksums.json"),
         "Delivery changed, review invalid",
@@ -342,6 +361,12 @@ def recheck(p, run):
             ),
             "Missing or stale review fields",
         )
-        print("Human review recorded:", form["reviewer"])
+        from .editorial import acceptance
+
+        acceptance(form, read(q / "editorial.json"))
+        print("Review recorded:", form["role"], form["reviewer"])
+        if handoff:
+            print("PASS reviewed delivery", run / "delivery")
     else:
+        require(not handoff, "尚未完成逐项审片。先核对 qc/editorial.json 与 review-template.json")
         print("Automatic checks passed. Human review still pending.")

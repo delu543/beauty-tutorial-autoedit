@@ -12,6 +12,8 @@ from scripts.new_project import create
 
 from .canvas import suggest
 from .color import classify
+from .space import check as disk_check
+from .stills import convert
 
 KINDS = {
     "video": "mp4 mov m4v mkv webm avi mts m2ts mxf",
@@ -23,9 +25,19 @@ FORMATS = {"." + ext: role for role, keys in KINDS.items() for ext in keys.split
 
 
 def hint(name, kind):
+    parts = Path(name.casefold()).parts
+    for part in reversed(parts):
+        raw = any(x in part for x in ("原素材", "原片", "原始", "原视频", "素材", "raw", "footage"))
+        ref = any(x in part for x in ("对标", "参考", "成片", "已发布", "reference", "final"))
+        if part != parts[-1] and raw and ref:
+            continue
+        if ref:
+            return "参考候选"
+        if kind == "video" and raw:
+            return "原片候选"
+        if kind == "image" and any(k in part for k in ("封面", "cover")):
+            return "封面候选"
     name = name.casefold()
-    if any(x in name for x in ("对标", "参考", "成片", "已发布", "reference", "final")):
-        return "参考候选"
     if kind == "audio":
         if any(x in name for x in ("音乐", "配乐", "bgm", "music")):
             return "配乐候选，授权待核对"
@@ -124,6 +136,7 @@ def ingest(directory, paths):
             bytes=src.stat().st_size,
         )
         items.append((src, info))
+    budget = disk_check(project, sum(i["bytes"] for _, i in items), "素材导入")
     create(project)
     config = read(project / "project.json")
     for src, i in items:
@@ -136,6 +149,10 @@ def ingest(directory, paths):
         if i["kind"] == "note":
             continue
         try:
+            if target.suffix.lower() in (".heic", ".heif"):
+                dest = target.with_suffix(".png")
+                i["conversion"] = convert(target, dest)
+                target = dest
             media = probe(target)
             i["tracks"] = [
                 {
@@ -148,6 +165,7 @@ def ingest(directory, paths):
                         "avg_frame_rate",
                         "color_transfer",
                         "sample_rate",
+                        "duration",
                         "channels",
                     )
                     if k in t
@@ -174,21 +192,40 @@ def ingest(directory, paths):
                 any(t.get("codec_type") in ("audio", "video") for t in i["tracks"]),
                 "No usable streams",
             )
-        except (subprocess.CalledProcessError, KeyError, ValueError):
+        except (subprocess.CalledProcessError, KeyError, ValueError, OSError, RuntimeError):
             i["warning"] = "无法直接解码，查看原件并决定如何处理"
             continue
-        config["media"][i["id"]] = i["file"]
+        config["media"][i["id"]] = target.name
     primary = max(
-        (i for _, i in items if i.get("canvas") and "参考" not in i["role_hint"]),
-        key=lambda i: float(i.get("seconds") or 0)
-        if str(i.get("seconds")).replace(".", "", 1).isdigit()
-        else 0,
+        (
+            i
+            for _, i in items
+            if i.get("canvas") and i["id"] in config["media"] and "参考" not in i["role_hint"]
+        ),
+        key=lambda i: (
+            float(i.get("seconds") or 0)
+            if str(i.get("seconds")).replace(".", "", 1).isdigit()
+            else 0
+        ),
         default=None,
     )
     if primary:
         config.update({k: primary["canvas"][k] for k in ("fps", "aspect")})
     dump(project / "project.json", config)
-    report = {"files": [i for _, i in items], "duplicates": aliases, "skipped": ignored}
+    cameras = [
+        i
+        for _, i in items
+        if i.get("canvas") and i["id"] in config["media"] and "参考" not in i["role_hint"]
+    ]
+    report = {
+        "files": [i for _, i in items],
+        "duplicates": aliases,
+        "skipped": ignored,
+        "disk": budget,
+        "primary": primary["id"] if primary else None,
+        "confirm_camera": not cameras
+        or len({(i["canvas"]["aspect"], i["canvas"]["fps"]) for i in cameras}) > 1,
+    }
     dump(project / "notes/intake.json", report)
     print(
         json.dumps(

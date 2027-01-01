@@ -64,7 +64,7 @@ def download(url, target):
             "--retry",
             "3",
             "--max-time",
-            "300",
+            "1800",
             "--silent",
             "--show-error",
             "--output",
@@ -83,6 +83,10 @@ def fetch_asset(p, key, setting, default, suffix, install):
     require(install, "Missing or modified asset: " + p.name)
     url = mirror_base(setting, default) + "/" + suffix
     p.parent.mkdir(exist_ok=True, parents=True)
+    if install and p.name == "model.bin":
+        require(
+            shutil.disk_usage(p.parent).free > 2 * 1024**3, "请为本地语音模型预留至少 2 GiB 空间"
+        )
     source = setting if os.getenv(setting, "").strip() else "upstream"
     print(f"fetch {p.name} ({source})", flush=True)
     # Never publish partial downloads. Keep failed bytes out of subsequent checks.
@@ -122,16 +126,17 @@ def assets(install=False):
         fetch_asset(
             HOME / "asr" / name, key, "HF_ENDPOINT", "https://huggingface.co", suffix, install
         )
-    return "4 pinned fonts + OFL, 4 ASR files (SHA-256)"
+    return f"4 pinned fonts + OFL, {len(asr['sha256'])} ASR files (SHA-256)"
 
 
-def pin_tools():
+def pin_tools(core=False):
     """Record successful lookups as private, atomic links, without copying shell PATH."""
     tools = HOME / "toolchain"
     require(not tools.is_symlink(), "Expected a real toolchain directory in the runtime")
     tools.mkdir(mode=0o700, parents=True, exist_ok=True)
-    programs = {key: shutil.which(key) for key in ("ffmpeg", "ffprobe", "node", "npm")}
-    if os.getenv("BEAUTY_CHROME"):
+    required = ("ffmpeg", "ffprobe") if core else ("ffmpeg", "ffprobe", "node", "npm")
+    programs = {key: shutil.which(key) for key in required}
+    if not core and os.getenv("BEAUTY_CHROME"):
         programs["browser"] = shutil.which(os.environ["BEAUTY_CHROME"])
     for name, binary_path in programs.items():
         require(binary_path, "No executable for " + name + ". Run scripts/setup.sh.")
@@ -163,11 +168,41 @@ def compile_local():
 
 
 def install_media():
+    import base64
+    import hashlib
+    import tarfile
+
     import imageio_ffmpeg
 
-    key = binary("node", "-p", 'process.platform+"-"+process.arch')
+    key = (
+        sys.platform
+        + "-"
+        + {"aarch64": "arm64", "x86_64": "x64"}.get(platform.machine(), platform.machine())
+    )
+    # Core-only and full installs use the same locked platform binary.
     probe = HOME / "node/node_modules/@ffprobe-installer" / key / "ffprobe"
-    require(probe.is_file(), "Install a native ffprobe and ffmpeg with libx264 on PATH")
+    if not probe.is_file():
+        record = read(ROOT / "package-lock.json")["packages"].get(
+            "node_modules/@ffprobe-installer/" + key
+        )
+        require(record, "Install ffprobe on PATH for this platform")
+        probe = HOME / "media" / key / "ffprobe"
+        probe.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=probe.parent) as t:
+            file = Path(t) / "probe.tgz"
+            download(record["resolved"], file)
+            require(
+                record["integrity"]
+                == "sha512-"
+                + base64.b64encode(hashlib.sha512(file.read_bytes()).digest()).decode(),
+                "Invalid ffprobe archive",
+            )
+            with tarfile.open(file) as source:
+                item = source.getmember("package/ffprobe")
+                require(item.isfile() and item.size < 250_000_000, "Invalid ffprobe")
+                with source.extractfile(item) as r, (Path(t) / "binary").open("xb") as w:
+                    shutil.copyfileobj(r, w)
+            (Path(t) / "binary").replace(probe)
     probe.chmod(probe.stat().st_mode | 0o500)
     for name, src in [("ffmpeg", imageio_ffmpeg.get_ffmpeg_exe()), ("ffprobe", probe)]:
         source = Path(src).resolve(strict=True)
@@ -195,7 +230,16 @@ def packages():
         require(version(k) == v, k + " must be " + v)
     from importlib import import_module
 
-    for dependency in ("numpy", "scipy.signal", "cv2", "PIL.ImageFont", "yaml", "fontTools"):
+    for dependency in (
+        "numpy",
+        "scipy.signal",
+        "cv2",
+        "PIL.ImageFont",
+        "yaml",
+        "fontTools",
+        "opencc",
+        "pillow_heif",
+    ):
         import_module(dependency)
     cmd(sys.executable, "-I", "-m", "pip", "check", capture=True)
     return platform.python_version() + " | isolated venv, dependency checks passed"
@@ -263,7 +307,7 @@ def browser():
     )
 
 
-def check():
+def check(core=False):
     errors = 0
     for label, fn in [
         ("Python", packages),
@@ -274,6 +318,8 @@ def check():
         ("Browser", browser),
         ("Contract", contract),
     ]:
+        if core and label == "Browser":
+            continue
         try:
             print("PASS", label, fn(), flush=True)
         except Exception as exc:
@@ -283,7 +329,7 @@ def check():
         sys.exit(
             "Run scripts/setup.sh. Check network, disk, CPU packages and browser dependencies for failed items."
         )
-    print("PASS environment 7/7")
+    print("PASS core 6/6 · browser not checked" if core else "PASS environment 7/7")
 
 
 def contract():
@@ -293,11 +339,11 @@ def contract():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--install"]:
+    if sys.argv[1:] in (["--install"], ["--install-core"]):
         assets(True)
         compile_local()
-        pin_tools()
+        pin_tools(sys.argv[1] == "--install-core")
     elif sys.argv[1:] == ["--media"]:
         install_media()
     else:
-        check()
+        check(sys.argv[1:] == ["--check-core"])

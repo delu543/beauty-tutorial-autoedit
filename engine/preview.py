@@ -53,7 +53,7 @@ def remember(p, run):
     )
 
 
-def full_mix(p, out):
+def full_mix(p, out, cache_only=False):
     index = within(p.base, "notes/preview-audio.json")
     with locked(within(p.base, "notes/preview-audio")):
         if index.exists():
@@ -62,11 +62,54 @@ def full_mix(p, out):
                 wav = within(p.base, entry["file"])
                 if wav.is_file() and sha(wav) == entry["sha256"]:
                     return wav, True
+        if cache_only:
+            return None, False
         (out / "qc").mkdir()
         (out / "work").mkdir()
         mix(p, out)
         remember(p, out)
         return out / "work/mix.wav", False
+
+
+def audition(p, out, begin, end):
+    """Bound the work to this window. Never label local gain as a verified master."""
+    import numpy as np
+    from scipy.io import wavfile
+
+    from .audio import amp, limit, n, pcm, rms, shape, smooth_voice
+
+    lo, hi = max(0, begin - 0.75), min(p.duration, end + 0.75)
+    result = np.zeros((n(hi) - n(lo), 2), dtype="f")
+    for group, target, default in (("voice", -18, (0.006, 0.008)), ("music", -37, (0.4, 0.9))):
+        wave = np.zeros_like(result)
+        for clip in p.data.get(group, []):
+            length = clip["stop"] - clip["start"]
+            start = max(lo, clip["at"])
+            stop = min(hi, clip["at"] + length)
+            if stop - start <= 0.031:
+                continue
+            delta = start - clip["at"]
+            segment = dict(
+                clip, start=clip["start"] + delta, stop=clip["start"] + stop - clip["at"]
+            )
+            samples = pcm(p.media[clip["src"]], segment)
+            t = np.arange(len(samples)) / RATE + delta
+            for times, dur in zip((t, length - t), clip.get("fade", default)):
+                if dur > 0:
+                    samples *= np.sin(np.clip(times / dur, 0, 1) * np.pi / 2)[:, None] ** 2
+            shape(samples, [(a - delta, v) for a, v in clip.get("curve", [])])
+            i = n(start) - n(lo)
+            window = wave[i : i + len(samples)]
+            window += samples[: len(window)]
+        if np.any(wave):
+            if group == "voice":
+                wave = smooth_voice(wave, p.style["audio"])
+            wave *= amp(min(12, target - rms(wave)))
+            result += wave
+    y = limit(result, p.style["audio"]["ceiling"])
+    path = out / "audition.wav"
+    wavfile.write(path, RATE, y[n(begin) - n(lo) : n(end) - n(lo)].astype("f"))
+    return path
 
 
 def preview(p, start, end):
@@ -79,7 +122,10 @@ def preview(p, start, end):
     out = Path(mkdtemp(dir=folder, prefix=f"{a}-{b}-"))
     cv2.setNumThreads(3)
     layers = Layers(p).reduced(a / fps, b / fps, 3)
-    wav, cached = full_mix(p, out)
+    wav, cached = full_mix(p, out, cache_only=p.duration > max(30, (b - a) / fps + 4))
+    local = wav is None
+    if local:
+        wav = audition(p, out, a / fps, b / fps)
     w, h = p.canvas.at(1280)
     with TemporaryDirectory(dir=out) as tmp:
         mp4 = Path(tmp) / "sample.mp4"
@@ -100,7 +146,7 @@ def preview(p, start, end):
             "-i",
             "-",
             "-ss",
-            str(a / fps),
+            str(0 if local else a / fps),
             "-t",
             str((b - a) / fps),
             "-i",
@@ -157,6 +203,7 @@ def preview(p, start, end):
         frames=b - a,
         fps=fps,
         audio_reused=cached,
+        audio_mode="local-audition" if local else "full-mix",
         source_mix=sha(wav),
         seconds=round(perf_counter() - began, 3),
     )

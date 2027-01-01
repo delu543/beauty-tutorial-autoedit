@@ -97,6 +97,22 @@ def main():
     forbid = [s.strip() for s in sys.stdin if s.strip()] if args.terms_stdin else []
     entries = {}
     if args.prepare:
+        mac = ROOT / "scripts/mac.sh"
+        content = mac.read_text()
+        replacement = hashlib.sha256((ROOT / "scripts/client.py").read_bytes()).hexdigest()
+        tag = json.loads((ROOT / "package.json").read_text())["version"]
+        content, n = re.subn(
+            r'(?<=hash "\$d/client.py"\)" = ")[a-f0-9]{64}|CLIENT_DIGEST', replacement, content
+        )
+        if n != 1:
+            raise ValueError("Mac client pin")
+        mac.write_text(
+            re.sub(
+                r"(/beauty-tutorial-autoedit/v)[0-9.]+(/scripts/client.py)",
+                lambda m: m[1] + tag + m[2],
+                content,
+            )
+        )
         for p in ROOT.rglob("*"):
             name = p.relative_to(ROOT).as_posix()
             if name.split("/")[0] == ".git" or name == "release.json":

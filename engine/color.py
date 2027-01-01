@@ -141,6 +141,9 @@ def prepare(project, path, track, quick=False):
             info = read(report)
             if info["source"] == source and info["filter"] == vf and info["sha256"] == sha(video):
                 return save(video, info)
+        from .space import hdr_space
+
+        hdr_space(folder, track.get("duration"), path)
         with TemporaryDirectory(dir=folder) as scratch:
             from pathlib import Path
 

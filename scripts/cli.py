@@ -48,6 +48,15 @@ def main():
             sub.add_argument("project")
             sub.add_argument("--id")
             sub.add_argument("--offset", type=float, default=0)
+    sub = actions.add_parser("conform")
+    sub.add_argument("project")
+    sub.add_argument("--apply", action="store_true")
+    sub = actions.add_parser("direct")
+    sub.add_argument("project")
+    sub.add_argument("--kind", choices=("auto", "tutorial", "talk", "course"), default="auto")
+    for opt in ("camera", "voice", "model", "title"):
+        sub.add_argument("--" + opt)
+    sub.add_argument("--apply", action="store_true")
     sub = actions.add_parser("preview-clip")
     for key in ("project", "start", "end"):
         sub.add_argument(key)
@@ -55,6 +64,7 @@ def main():
         "prepare",
         "render",
         "verify",
+        "deliver",
         "inspect",
         "transcribe",
         "brief",
@@ -73,7 +83,7 @@ def main():
         if name == "init":
             sub.add_argument("--profile", default="calm-editorial-beauty")
             sub.add_argument("--example", action="store_true")
-        if name in ("prepare", "render", "verify"):
+        if name in ("prepare", "render", "verify", "deliver"):
             sub.add_argument("run")
         if name in ("inspect", "transcribe"):
             sub.add_argument("input")
@@ -121,6 +131,18 @@ def main():
         else:
             music.use(a.project, a.platform, a.id, a.mood, a.offset)
         return
+    if a.action == "conform":
+        from engine.baseline import verify
+        from engine.selects import conform
+
+        verify()
+        return conform(a.project, a.apply)
+    if a.action == "direct":
+        from engine.baseline import verify
+        from engine.director import analyze
+
+        verify()
+        return analyze(a.project, a.kind, a.camera, a.voice, a.title, a.apply, a.model)
     if a.action == "intake":
         from engine.baseline import verify
         from engine.intake import ingest
@@ -161,14 +183,19 @@ def main():
 
     verify()
     p = Project(
-        a.project, a.run if a.action == "verify" else None, preview=a.action == "preview-clip"
+        a.project,
+        a.run if a.action in ("verify", "deliver") else None,
+        preview=a.action == "preview-clip",
     ).compile()
-    if a.action == "verify":
-        return qc.recheck(p, p.run_path(a.run))
+    if a.action in ("verify", "deliver"):
+        return qc.recheck(p, p.run_path(a.run), a.action == "deliver")
     from engine.preview import preview, remember
 
     if a.action == "preview-clip":
         return preview(p, a.start, a.end)
+    from engine.space import render_space
+
+    render_space(p)
     run = p.create_run(a.run)
     layers = picture.preflight(p, run)
     report = audio.mix(p, run)

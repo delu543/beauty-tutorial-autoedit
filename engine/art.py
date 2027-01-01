@@ -324,7 +324,19 @@ class Layers:
             if end - start < 1 / project.canvas.fps:
                 continue
             pad = Image.new("RGBA", (1180, 195))
-            label(pad, s, 24, 94, f"{j:02d}", 94, 155, "display", 520, "accent", shadow=True)
+            label(
+                pad,
+                s,
+                24,
+                94,
+                f"{j:02d}",
+                94 if j < 100 else 63,
+                159,
+                "display",
+                520,
+                "accent",
+                shadow=True,
+            )
             ImageDraw.Draw(pad).line((183, 95, 283, 95), fill=s["palette"]["accent"], width=3)
             label(pad, s, 320, 94, step["label"], typ["chapter"] * 2, 829, weight=500, shadow=True)
             self.add(start, end, pad, 108 if vertical else 128, 235 if vertical else 91, "chapter")
@@ -384,12 +396,25 @@ class Layers:
             else:
                 tile, X, Y = marker(s, spec, (W, H))
             tx, ty = unit(spec.get("end_point", [x, y]))
+            path = None
+            if spec.get("follow"):
+                from .tracking import offsets
+
+                path = offsets(project, spec)
             self.add(
-                a, b, tile, X, Y, k, spec.get("fade"), (round((tx - x) * W), round((ty - y) * H))
+                a,
+                b,
+                tile,
+                X,
+                Y,
+                k,
+                spec.get("fade"),
+                (round((tx - x) * W), round((ty - y) * H)),
+                path,
             )
         self.check()
 
-    def add(self, a, b, tile, x, y, k, fade=None, delta=(0, 0)):
+    def add(self, a, b, tile, x, y, k, fade=None, delta=(0, 0), path=None):
         require(
             0 <= a < b <= self.p.duration and b - a >= 1 / self.p.canvas.fps - 0.001,
             "Invalid layer time: " + k,
@@ -397,14 +422,22 @@ class Layers:
         if fade is None:
             fade = self.s["motion"]["fade"]
         require(fade >= 0, "Negative fade")
-        self.events.append((a, b, np.asarray(tile), x, y, k, min(fade, (b - a) / 2), *delta))
+        self.events.append((a, b, np.asarray(tile), x, y, k, min(fade, (b - a) / 2), *delta, path))
 
     def check(self):
         W, H = self.p.canvas.size
         self.rects = []
-        for a, b, tile, x, y, k, f, u, v in self.events:
+        for a, b, tile, x, y, k, f, u, v, path in self.events:
             h, w = tile.shape[:2]
             l, t, r, bot = min(x, x + u), min(y, y + v), max(x, x + u) + w, max(y, y + v) + h
+            if path:
+                shifts = [
+                    (round(pt[0] * W), round(pt[1] * H)) for pt in path if pt is not None
+                ] or [(0, 0)]
+                l = x + min(i for i, j in shifts)
+                r = x + max(i for i, j in shifts) + w
+                t = y + min(j for i, j in shifts)
+                bot = y + max(j for i, j in shifts) + h
             require(
                 l >= 0 and t >= 0 and r <= W and bot <= H,
                 f"4K bound: {k} @ {a} [{l},{t},{r},{bot}]",
@@ -428,7 +461,10 @@ class Layers:
                         r <= x0 * W or l >= x1 * W or t >= y1 * H or bot <= y0 * H,
                         "Annotation obstructs protected tool",
                     )
-            self.rects.append({"kind": k, "from": a, "to": b, "rect": [l, t, r, bot]})
+            rect = {"kind": k, "from": a, "to": b, "rect": [l, t, r, bot]}
+            if path:
+                rect.update(path=path, hidden=path.count(None))
+            self.rects.append(rect)
 
     def reduced(self, start, end, divisor):
         from copy import copy
@@ -441,7 +477,7 @@ class Layers:
 
         out.veil = reduce(self.veil)
         out.events = []
-        for a, b, p, x, y, k, fade, u, v in self.events:
+        for a, b, p, x, y, k, fade, u, v, path in self.events:
             if b <= start or a >= end:
                 continue
             tile = reduce(p)
@@ -453,17 +489,24 @@ class Layers:
 
             x, u = axis(x, u, w // divisor - tile.shape[1])
             y, v = axis(y, v, h // divisor - tile.shape[0])
-            out.events.append((a, b, tile, x, y, k, fade, u, v))
+            out.events.append((a, b, tile, x, y, k, fade, u, v, path))
         return out
 
     def apply(self, img, t, card=False):
-        for a, b, p, x, y, k, fade, u, v in self.events:
+        for a, b, p, x, y, k, fade, u, v, path in self.events:
             if not a <= t < b or k == "sub" or (card and k in ("hero", "note", "wash", "chapter")):
                 continue
             factor = smooth((t - a) / (b - a))
             alpha = smooth(min(t - a, b - t) / fade) if fade and not card else 1.0
             if k == "hero" and t < fade:
                 alpha = 0.72 + 0.28 * alpha
+            if path:
+                fps = self.p.canvas.fps
+                i = round(t * fps) - math.ceil(a * fps - 1e-6)
+                if not 0 <= i < len(path) or path[i] is None:
+                    continue
+                u, v = path[i][0] * img.shape[1], path[i][1] * img.shape[0]
+                factor = 1
             blend(img, p, x + round(factor * u), y + round(factor * v), alpha)
         if not card:
             for a, b, p, x, y, k, *_ in self.events:

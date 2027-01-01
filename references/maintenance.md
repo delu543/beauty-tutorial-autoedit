@@ -54,3 +54,9 @@ env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/beauty verify "$CHECK/新片 with
 1. 在上面的同一精简环境运行 `scripts/beauty smoke-mobile "$CHECK-mobile"`。与默认 smoke 合并覆盖两种画幅和帧率、纯口播、仅卡、仅页、完整交付、真实转码、重复变速和带声预览。测试强制隔离创作者目录。每次使用新目录。
 2. 在支持的 Apple 设备上可先用 `swiftc -O tests/apple_hdr.swift -o "$CHECK-dv"` 编译，再执行 `"$CHECK-dv" "$CHECK.mov"`。只生成灰阶、暖色和移动方块。以 ffprobe 复核 Profile 8、兼容标识 4、HLG 和 RPU 后，在上述 env 命令中附加 `BEAUTY_TEST_DV="$CHECK.mov"`。只能传入该合成测试文件。其他系统不声称完成 Dolby Vision 动态元数据验证。
 3. 检查 mobile.json 的冷暖缓存时间、局部和终片同帧误差、授权状态和所有交付组合。用独立 CODEX_HOME 在正式版上验证免登录安装、从旧版自动升级和旧项目 resume，核实旧锁摘要未改变。仅发布源码。测试素材和记录不进入 Git。
+
+## 新装与导演流程回归
+
+- 换版时同步正式标签入口、安装文档和首屏提示词。先运行 `scripts/release_audit.py --prepare` 固定启动器里的客户端哈希和正式标签，再核对 release.json。启动器哈希从同一正式标签的 release.json 获取。不要只更改 main 或复用旧标签。
+- 用隔离的 HOME、空技能目录、精简 PATH 验证无 Git、开发工具和预装浏览器的 Mac 启动。分别验证 --core、--check-core、完整安装、同版修复、离线重开与旧版 resume。有预下载的模型或字体应注明。发布后从匿名 HTTPS 端点实际重装和核验 tag、commit、清单、公开状态。
+- 运行新装测试，覆盖混合文件夹、HEIC、转写重入、选段时钟、错误字幕、遮挡、漏手法及不同数字导航。在 smoke 工程执行 deliver，应因没有真实审片记录而失败，不能放宽规则让合成音通过审听。真人回测在仓库之外进行，记录匹配方法、漏词数和未覆盖条件，禁止把隐私样片或转写写进测试。

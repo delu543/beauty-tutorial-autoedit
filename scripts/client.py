@@ -4,12 +4,15 @@
 import argparse
 import fcntl
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess as sp
 import sys
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -93,7 +96,95 @@ def git(*args, timeout=18):
     ).stdout.strip()
 
 
+def archive_mode():
+    return os.environ.get("BEAUTY_TRANSPORT") == "archive"
+
+
+def public(url, limit, timeout=30):
+    # No Git, login, stored credentials or command-line tools on a new Mac.
+    body = sp.run(
+        [
+            "curl",
+            "-qfsSL",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--retry",
+            "2",
+            "--max-time",
+            str(timeout),
+            "--max-filesize",
+            str(limit),
+            url,
+        ],
+        check=True,
+        timeout=3 * timeout + 10,
+        stdout=sp.PIPE,
+    ).stdout
+    check(0 < len(body) <= limit, "Unexpected GitHub response size")
+    return body
+
+
+def unpack(body, target, oid):
+    check(re.fullmatch("[0-9a-f]{40}", oid), "Invalid commit")
+    prefix = NAME + "-" + oid + "/"
+    target.mkdir(mode=0o700)
+    names = set()
+    with zipfile.ZipFile(io.BytesIO(body)) as z:
+        check(z.comment == oid.encode("ascii"), "Archive commit mismatch")
+        check(
+            len(z.infolist()) <= 1200 and sum(f.file_size for f in z.infolist()) < 12_000_000,
+            "Unexpected release size",
+        )
+        for f in z.infolist():
+            check(f.filename.startswith(prefix), "Wrong archive root")
+            mode = f.external_attr >> 16
+            check(not stat.S_ISLNK(mode), "No linked release entries")
+            if f.is_dir():
+                continue
+            name = f.filename[len(prefix) :]
+            dest = target / name
+            check(
+                name
+                and name != ".git"
+                and ".git" not in Path(name).parts
+                and not Path(name).is_absolute()
+                and ".." not in Path(name).parts
+                and dest.resolve() == dest
+                and target in dest.parents
+                and f.file_size <= 256 * 1024,
+                "Invalid release path",
+            )
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with dest.open("xb") as output:
+                output.write(z.read(f))
+            dest.chmod(0o700 if mode & 0o111 else 0o600)
+            names.add(name)
+    return sorted(names)
+
+
+def public_refs(data):
+    """Read the public smart-HTTP advertisement even without a git executable."""
+    refs = []
+    while data:
+        check(len(data) >= 4, "Truncated git advertisement")
+        n = int(data[:4], 16)
+        if n == 0:
+            data = data[4:]
+            continue
+        check(4 <= n <= len(data), "Bad git advertisement")
+        row, data = data[4:n].split(b"\0", 1)[0].strip(), data[n:]
+        if b" refs/tags/v1." in row:
+            refs.append(row.decode("ascii", errors="replace"))
+    return parse_tags("\n".join(refs))
+
+
 def latest():
+    if archive_mode():
+        v, oid = public_refs(public(UPSTREAM + "/info/refs?service=git-upload-pack", 1048576, 12))
+        check(version(v) >= (1, 3, 0), "The public tag list has not updated yet. Retry later.")
+        return v, oid
     return parse_tags(git("ls-remote", "--tags", UPSTREAM, "refs/tags/v1.*"))
 
 
@@ -159,9 +250,24 @@ def runtime_env():
 def validate(root, install):
     env = runtime_env()
     script = root / "scripts/setup.sh"
+    full = env.get("BEAUTY_CORE_ONLY") != "1" or version(read(root / "package.json")["version"]) < (
+        1,
+        3,
+        0,
+    )
+
+    def run(*args):
+        return sp.run([script, *args], cwd=root, env=env, stdout=sys.stderr, check=True)
+
+    check_flag = "--check" if full else "--check-core"
+    if not install:
+        try:
+            run(check_flag)
+        except sp.CalledProcessError:
+            install = True
     if install:
-        sp.run([script], cwd=root, env=env, check=True, stdout=sys.stderr)
-    sp.run([script, "--check"], cwd=root, env=env, check=True, stdout=sys.stderr)
+        run(*([] if full else ["--core"]))
+        run(check_flag)
     sp.run([root / "scripts/beauty", "test"], cwd=root, env=env, check=True, stdout=sys.stderr)
 
 
@@ -171,8 +277,7 @@ def stage(v, oid):
     if target.exists():
         record = read(target / "installed.json")
         check(
-            record
-            == dict(version=v, commit=oid, inventory=digest(target / NAME / "release.json")),
+            record == dict(version=v, commit=oid, inventory=digest(target / NAME / "release.json")),
             "Conflicting release already present",
         )
         files(target / NAME, v)
@@ -181,25 +286,33 @@ def stage(v, oid):
     with TemporaryDirectory(dir=STORE) as staging:
         tmp = Path(staging)
         source = tmp / "checkout"
-        git(
-            "clone",
-            "--quiet",
-            "--depth",
-            "1",
-            "--branch",
-            "v" + v,
-            UPSTREAM,
-            str(source),
-            timeout=120,
-        )
-        check(
-            git("-C", str(source), "rev-parse", "HEAD") == oid, "Release changed while downloading"
-        )
+        if archive_mode():
+            check(re.fullmatch("[0-9a-f]{40}", oid), "Invalid archive identifier")
+            archive = public(
+                "https://codeload.github.com/delu543/beauty-tutorial-autoedit/zip/" + oid,
+                8000000,
+                120,
+            )
+            inventory = unpack(archive, source, oid)
+        else:
+            git(
+                "clone",
+                "--quiet",
+                "--depth",
+                "1",
+                "--branch",
+                "v" + v,
+                UPSTREAM,
+                str(source),
+                timeout=120,
+            )
+            check(
+                git("-C", str(source), "rev-parse", "HEAD") == oid,
+                "Release changed while downloading",
+            )
+            inventory = sorted(git("-C", str(source), "ls-files", "-z").strip("\0").split("\0"))
         approved = files(source, v)
-        check(
-            sorted(git("-C", str(source), "ls-files", "-z").strip("\0").split("\0")) == approved,
-            "Unexpected files in release",
-        )
+        check(inventory == approved, "Unexpected files in release")
         ready = tmp / "validated"
         root = ready / NAME
         for name in approved:
@@ -253,7 +366,14 @@ def for_new(offline=False):
         return root
     try:
         return sync()
-    except (OSError, ValueError, KeyError, TypeError, sp.SubprocessError) as problem:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        sp.SubprocessError,
+        zipfile.BadZipFile,
+    ) as problem:
         print(
             "Update unavailable. Keeping verified installation.",
             type(problem).__name__,
@@ -280,19 +400,96 @@ def main():
     os.umask(0o077)
     p = argparse.ArgumentParser()
     commands = p.add_subparsers(dest="mode", required=True)
-    commands.add_parser("install")
+    install = commands.add_parser("install")
+    install.add_argument("--core", action="store_true")
+    install.add_argument("--offline", action="store_true")
+    commands.add_parser("recent")
     start = commands.add_parser("start")
     start.add_argument("--offline", action="store_true")
+    start.add_argument("--direct", action="store_true")
     start.add_argument("--project", type=Path)
     start.add_argument("files", nargs="+")
     commands.add_parser("resume").add_argument("project", type=Path)
     a = p.parse_args()
     if a.mode == "install":
-        root = sync()
+        if a.core:
+            os.environ["BEAUTY_CORE_ONLY"] = "1"
+        prior = current()
+        root = prior if a.offline else sync()
+        check(root is not None, "No local installation")
+        if root == prior:
+            if a.offline:
+                flag = "--check-core" if a.core else "--check"
+                sp.run(
+                    [root / "scripts/setup.sh", flag],
+                    cwd=root,
+                    env=runtime_env(),
+                    check=True,
+                    stdout=sys.stderr,
+                )
+                sp.run(
+                    [root / "scripts/beauty", "test"],
+                    cwd=root,
+                    env=runtime_env(),
+                    check=True,
+                    stdout=sys.stderr,
+                )
+            else:
+                validate(root, False)
+    elif a.mode == "recent":
+        parent = Path.home() / "BeautyProjects"
+        items = []
+        if parent.is_dir():
+            for project in parent.iterdir():
+                if project.name.startswith(".") or project.is_symlink() or not project.is_dir():
+                    continue
+                try:
+                    d = read(project / "project.json")
+                    version_id = read(project / "engine-lock.json")["version"]
+                    runs = [
+                        f
+                        for f in (project / "runs").iterdir()
+                        if not f.is_symlink() and (f / "qc/evidence.json").is_file()
+                    ]
+                    last = max(runs, key=lambda f: f.stat().st_mtime, default=None)
+                    items.append(
+                        dict(
+                            project=str(project),
+                            title=str(d.get("title", ""))[:100],
+                            version=version_id,
+                            run=last.name if last else None,
+                            modified=max(
+                                (project / "project.json").stat().st_mtime,
+                                last.stat().st_mtime if last else 0,
+                            ),
+                        )
+                    )
+                except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                    continue
+        print(
+            json.dumps(
+                sorted(items, key=lambda d: d["modified"], reverse=True)[:15], ensure_ascii=False
+            )
+        )
+        return
     elif a.mode == "resume":
         root = resume(a.project.expanduser().resolve())
     else:
         root = for_new(a.offline)
+        if managed(root) and not a.offline:
+            binary = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / NAME
+            if not (
+                binary
+                / (
+                    read(root / "package.json")["version"]
+                    + "-"
+                    + os.uname().sysname
+                    + "-"
+                    + os.uname().machine
+                )
+                / "venv/bin/python"
+            ).exists():
+                validate(root, False)
         dest = a.project or Path.home() / "BeautyProjects" / datetime.now().strftime(
             "%Y%m%d-%H%M%S-%f"
         )
@@ -306,6 +503,16 @@ def main():
             check=True,
             env=runtime_env() if managed(root) else None,
         )
+        if a.direct:
+            check(
+                version(read(root / "package.json")["version"]) >= (1, 3, 0),
+                "This engine only supports intake.",
+            )
+            sp.run(
+                [root / "scripts/beauty", "direct", dest.expanduser().resolve(), "--apply"],
+                check=True,
+                env=runtime_env() if managed(root) else None,
+            )
     print(
         json.dumps(
             {

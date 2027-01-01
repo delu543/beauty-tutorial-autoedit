@@ -16,6 +16,9 @@ from scripts import client
 from scripts import environment as setup
 
 
+CORE = os.environ.get("BEAUTY_CORE_ONLY") == "1"
+
+
 class RuntimeTests(unittest.TestCase):
     def setUp(self):
         d = TemporaryDirectory()
@@ -62,18 +65,24 @@ class RuntimeTests(unittest.TestCase):
 
     def test_installed_commands_in_minimal_path(self):
         cmd = """ . "$(dirname "$0")/env.sh"
-        node -v
+        if [ "${BEAUTY_CORE_ONLY:-0}" != 1 ]; then node -v; fi
         ffmpeg -version
         ffprobe -version
         """
         result = subprocess.check_output(
             ["/bin/sh", "-ec", cmd, str(ROOT / "scripts/beauty")],
-            env={"HOME": str(self.folder), "PATH": "/usr/bin:/bin", "BEAUTY_HOME": str(HOME)},
+            env={
+                "HOME": str(self.folder),
+                "PATH": "/usr/bin:/bin",
+                "BEAUTY_HOME": str(HOME),
+                "BEAUTY_CORE_ONLY": "1" if CORE else "0",
+            },
             text=True,
         )
         self.assertIn("ffmpeg version", result)
         self.assertIn("ffprobe version", result)
-        self.assertGreaterEqual(int(result.splitlines()[0].split(".")[0].lstrip("v")), 20)
+        if not CORE:
+            self.assertGreaterEqual(int(result.splitlines()[0].split(".")[0].lstrip("v")), 20)
 
     def test_pinning_protects_existing_file(self):
         path = self.folder / "toolchain" / "ffmpeg"
@@ -125,7 +134,7 @@ class RuntimeTests(unittest.TestCase):
                 setup.assets()
             self.assertFalse(calls)
             setup.assets(True)
-            self.assertEqual(len(calls), 8)
+            self.assertEqual(len(calls), 4 + len(setup.asr["sha256"]))
             self.assertTrue(
                 all(
                     x.startswith(
@@ -146,7 +155,7 @@ class RuntimeTests(unittest.TestCase):
             with patch.dict(os.environ, HF_ENDPOINT="invalid", BEAUTY_FONTS_ENDPOINT="invalid"):
                 setup.assets()
                 setup.assets(True)
-            self.assertEqual(len(calls), 8)
+            self.assertEqual(len(calls), 4 + len(setup.asr["sha256"]))
 
     def test_download_failures_leave_original_untouched(self):
         good = hashlib.sha256(b"required contents").hexdigest()

@@ -15,6 +15,6 @@
 
 ## 运行时
 
-- 默认中文转写采用 [本地多语言小模型](https://huggingface.co/Systran/faster-whisper-tiny)。`transcription.json` 固定来源修订和四项校验值。运行时只查本地路径，替换模型请复核其来源与许可。
+- 默认中文转写采用 [本地多语言 Whisper large-v3-turbo 转换版](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo)。`transcription.json` 固定来源修订和五项校验值。运行时只查本地路径，替换模型请复核其来源与许可。
 - Python 与 Node 依赖见根目录要求与锁文件。媒体工具优先使用宿主机可用的 FFmpeg 和 FFprobe，缺失时按平台通过 imageio-ffmpeg 和 ffprobe-installer 安装。浏览器供本地离线检查使用。具体编译版本和使用条款以安装的工具为准。分发运行时或商用前单独核对依赖与编码许可。
 - 合成测试在本机生成几何图与非音乐测试音。项目音乐、图片、视频、商标和原声另行核权。保留权利人、授权用途、平台、期限和出处的记录。未经许可不把客户内容加入代码、样例、日志附件或公开测试。
