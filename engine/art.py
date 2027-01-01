@@ -129,7 +129,8 @@ def flower(rx, ry, tilt, color, strength):
     return p
 
 
-def marker(style, spec):
+def marker(style, spec, size=(W, H)):
+    W, H = size
     x, y = unit(spec["point"])
     k = spec["kind"]
     cfg = style["marks"]
@@ -138,7 +139,11 @@ def marker(style, spec):
     if k == "mist":
         rx, ry = unit(spec["radius"])
         p = flower(
-            rx * W, ry * H, spec.get("tilt", 0), style["palette"]["rose"], cfg["mist_opacity"]
+            rx * W,
+            ry * H,
+            spec.get("tilt", 0),
+            style["palette"]["rose"],
+            spec.get("style_overrides", {}).get("mist_opacity", cfg["mist_opacity"]),
         )
         return p, X - p.width // 2, Y - p.height // 2
     if k == "ring":
@@ -188,6 +193,37 @@ def marker(style, spec):
     return p, u, v
 
 
+def subtitle(s, txt, size, limit):
+    def raster(line):
+        return text(
+            s, line, size, weight=s["type"]["subtitle_weight"], tone="text", outline=2, shadow=True
+        )
+
+    tile = raster(txt)
+    if tile.width <= limit:
+        return tile
+    midpoint = len(txt) / 2
+    candidates = [
+        i
+        for i in range(1, len(txt))
+        if txt[i] not in "，。！？、；：）”" and txt[:i].strip() and txt[i:].strip()
+    ]
+    for i in sorted(
+        candidates, key=lambda x: abs(x - midpoint) - (1 if txt[x - 1] in " ，、。！？" else 0)
+    ):
+        if abs(i - midpoint) > len(txt) * 0.22:
+            continue
+        items = [raster(line.strip()) for line in (txt[:i], txt[i:])]
+        width = max(pic.width for pic in items)
+        if width > limit:
+            continue
+        tile = Image.new("RGBA", (width, sum(pic.height for pic in items)))
+        for j, pic in enumerate(items):
+            tile.alpha_composite(pic, ((width - pic.width) // 2, j * items[0].height))
+        return tile
+    raise ValueError("Split this subtitle at a natural pause: " + txt)
+
+
 class Layers:
     def __init__(self, project):
         self.p = project
@@ -195,53 +231,103 @@ class Layers:
         self.events = []
         d = project.data
         typ = s["type"]
-        for a, b, txt in project.cues:
-            tile = text(
-                s,
-                txt,
-                typ["subtitle"] * 2,
-                weight=typ["subtitle_weight"],
-                tone="text",
-                outline=2,
-                shadow=True,
+        W, H = project.canvas.size
+        vertical = project.canvas.vertical
+        for (a, b, txt), cue in zip(project.cues, d["cues"]):
+            local = cue.get("style_overrides", {})
+            size = (
+                project.base_style["type"]["subtitle"] * local["subtitle_scale"]
+                if "subtitle_scale" in local
+                else typ["subtitle"]
             )
-            require(tile.width <= W - 210, "Subtitle too wide: " + txt)
+            size = round(size * (1.66 if vertical else 2))
+            center = min(
+                0.84 if vertical else 0.91, local.get("subtitle_y", typ["subtitle_cy"] * 2 / H)
+            )
+            tile = subtitle(s, txt, size, W - (360 if vertical else 210))
             self.add(
                 a,
                 b,
                 tile,
                 round((W - tile.width) / 2),
-                round(typ["subtitle_cy"] * 2 - tile.height / 2),
+                round(center * H - tile.height / 2),
                 "sub",
                 0,
             )
-        self.veil = np.asarray(shade(W, 480, "bottom"))
+        self.veil = np.asarray(shade(W, 740 if vertical else 480, "bottom"))
         hero = d.get("hero")
         if hero:
             end = hero["duration"]
-            pad = shade(1760, 1940, "left")
-            label(
-                pad, s, 155, 650, d["author"] + "   /   " + hero["kicker"], 76, 1460, "serif", 540
-            )
-            pen = ImageDraw.Draw(pad)
-            if hero.get("number"):
-                label(pad, s, 132, 1080, hero["number"], 642, 459, "display", 440, "accent")
-                label(pad, s, 625, 876, hero["unit"], 139, 400, "serif")
-                pen.line((1040, 875, 1480, 875), fill=s["palette"]["accent"], width=3)
-                label(pad, s, 618, 1190, d["title"], typ["heading"] * 2, 1100, "serif", 540)
+            if vertical:
+                pad = shade(W, 955, "bottom").transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                label(
+                    pad,
+                    s,
+                    126,
+                    322,
+                    d.get("author", "") + "   /   " + hero["kicker"],
+                    68,
+                    1800,
+                    "serif",
+                    530,
+                    "accent",
+                    shadow=True,
+                )
+                title = (
+                    str(hero.get("number", "")) + hero.get("unit", "") + " " + d["title"]
+                ).strip()
+                label(
+                    pad,
+                    s,
+                    120,
+                    545,
+                    title,
+                    min(144, 1740 // len(title)),
+                    1800,
+                    "serif",
+                    550,
+                    shadow=True,
+                )
+                ImageDraw.Draw(pad).line((130, 708, 321, 708), fill=s["palette"]["accent"], width=4)
+                self.add(0, end, pad, 0, 0, "hero", 0.36)
             else:
-                label(pad, s, 145, 1000, d["title"], typ["heading"] * 2, 1520, "serif", 540)
-            self.add(0, end, pad, 0, 0, "hero", 0.36)
+                pad = shade(1760, 1940, "left")
+                label(
+                    pad,
+                    s,
+                    155,
+                    650,
+                    d["author"] + "   /   " + hero["kicker"],
+                    76,
+                    1460,
+                    "serif",
+                    540,
+                )
+                pen = ImageDraw.Draw(pad)
+                if hero.get("number"):
+                    label(pad, s, 132, 1080, hero["number"], 642, 459, "display", 440, "accent")
+                    label(pad, s, 625, 876, hero["unit"], 139, 400, "serif")
+                    pen.line((1040, 875, 1480, 875), fill=s["palette"]["accent"], width=3)
+                    label(pad, s, 618, 1190, d["title"], typ["heading"] * 2, 1100, "serif", 540)
+                else:
+                    label(pad, s, 145, 1000, d["title"], typ["heading"] * 2, 1520, "serif", 540)
+                self.add(0, end, pad, 0, 0, "hero", 0.36)
         for j, step in enumerate(d.get("steps", []), 1):
             start = step["at"]
             end = min(
                 project.duration, start + step.get("duration", s["motion"]["chapter_seconds"])
             )
+            if j < len(d["steps"]):
+                end = min(end, d["steps"][j]["at"])
+            if vertical and hero:
+                start = max(start, hero["duration"])
+            if end - start < 1 / project.canvas.fps:
+                continue
             pad = Image.new("RGBA", (1180, 195))
             label(pad, s, 24, 94, f"{j:02d}", 94, 155, "display", 520, "accent", shadow=True)
             ImageDraw.Draw(pad).line((183, 95, 283, 95), fill=s["palette"]["accent"], width=3)
             label(pad, s, 320, 94, step["label"], typ["chapter"] * 2, 829, weight=500, shadow=True)
-            self.add(start, end, pad, 128, 91, "chapter")
+            self.add(start, end, pad, 108 if vertical else 128, 235 if vertical else 91, "chapter")
         for spec in d.get("layers", []):
             a, b = spec["span"]
             k = spec["kind"]
@@ -279,6 +365,12 @@ class Layers:
                 box = tile.getbbox()
                 X, Y = round(x * W) - 18 + box[0], round(y * H) - 80 + box[1]
                 tile = tile.crop(box)
+                if vertical:
+                    tile = tile.resize(
+                        (round(tile.width * 0.82), round(tile.height * 0.82)),
+                        Image.Resampling.LANCZOS,
+                    )
+                    X = min(X, W - 150 - tile.width)
                 depth = tile.height + 470
                 right = x > 0.5
                 self.add(
@@ -290,7 +382,7 @@ class Layers:
                     "wash",
                 )
             else:
-                tile, X, Y = marker(s, spec)
+                tile, X, Y = marker(s, spec, (W, H))
             tx, ty = unit(spec.get("end_point", [x, y]))
             self.add(
                 a, b, tile, X, Y, k, spec.get("fade"), (round((tx - x) * W), round((ty - y) * H))
@@ -298,13 +390,17 @@ class Layers:
         self.check()
 
     def add(self, a, b, tile, x, y, k, fade=None, delta=(0, 0)):
-        require(0 <= a < b <= self.p.duration and b - a >= 0.039, "Invalid layer time: " + k)
+        require(
+            0 <= a < b <= self.p.duration and b - a >= 1 / self.p.canvas.fps - 0.001,
+            "Invalid layer time: " + k,
+        )
         if fade is None:
             fade = self.s["motion"]["fade"]
         require(fade >= 0, "Negative fade")
         self.events.append((a, b, np.asarray(tile), x, y, k, min(fade, (b - a) / 2), *delta))
 
     def check(self):
+        W, H = self.p.canvas.size
         self.rects = []
         for a, b, tile, x, y, k, f, u, v in self.events:
             h, w = tile.shape[:2]
@@ -334,6 +430,32 @@ class Layers:
                     )
             self.rects.append({"kind": k, "from": a, "to": b, "rect": [l, t, r, bot]})
 
+    def reduced(self, start, end, divisor):
+        from copy import copy
+
+        out = copy(self)
+
+        def reduce(tile):
+            size = tuple(max(1, round(x / divisor)) for x in tile.shape[:2][::-1])
+            return np.asarray(Image.fromarray(tile).resize(size, Image.Resampling.LANCZOS))
+
+        out.veil = reduce(self.veil)
+        out.events = []
+        for a, b, p, x, y, k, fade, u, v in self.events:
+            if b <= start or a >= end:
+                continue
+            tile = reduce(p)
+            w, h = self.p.canvas.size
+
+            def axis(x, move, maxval):
+                initial = min(maxval, round(x / divisor))
+                return initial, min(maxval, round((x + move) / divisor)) - initial
+
+            x, u = axis(x, u, w // divisor - tile.shape[1])
+            y, v = axis(y, v, h // divisor - tile.shape[0])
+            out.events.append((a, b, tile, x, y, k, fade, u, v))
+        return out
+
     def apply(self, img, t, card=False):
         for a, b, p, x, y, k, fade, u, v in self.events:
             if not a <= t < b or k == "sub" or (card and k in ("hero", "note", "wash", "chapter")):
@@ -346,7 +468,7 @@ class Layers:
         if not card:
             for a, b, p, x, y, k, *_ in self.events:
                 if k == "sub" and a <= t < b:
-                    blend(img, self.veil, 0, H - 480)
+                    blend(img, self.veil, 0, img.shape[0] - len(self.veil))
                     blend(img, p, x, y)
                     break
         return img

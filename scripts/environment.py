@@ -212,6 +212,7 @@ def speech():
 
 def media():
     from engine.codec import choose
+    from engine.color import exercise
 
     require(
         "-fps_mode" in cmd("ffmpeg", "-hide_banner", "-h", "full", capture=True, text=True),
@@ -225,6 +226,8 @@ def media():
         + choose(3840)
         + " | "
         + choose(1920, "libx264")
+        + " | "
+        + exercise()
     )
 
 

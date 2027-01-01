@@ -5,7 +5,7 @@
 ```text
 项目/
   inputs/           原片、旁白、可用照片、合法音轨
-  profile/          开片时的 PROFILE.md 与 style.json
+  profile/          开片时的 PROFILE.md、style.json 与 preferences.json
   project.json      本片配置，含风格 id、版本和校验值
   notes/            本地转写、试听、缩略图、权利记录
   runs/运行名/
@@ -18,18 +18,42 @@
 
 ## 三个时钟
 
-所有区间前闭后开，单位秒。剪画面用 25 帧网格，即 0.04 秒整数倍。原声保留采样精度。对白从原声的源时间映射到成片并量化到帧，烧录和 SRT 共用这一份。例，取原声第 10 到 13 秒放到成片第 2 秒，则源 10.4 到 11.6 的字幕在成片 2.4 到 3.6。跟练时间按最终成片定位。重排后重新核对旁注、图卡和章节。
+所有区间前闭后开，单位秒。画面按本期 25 或 30 帧网格量化，推荐使用帧边界。原声保留采样精度。对白从原声的源时间映射到成片并量化到帧，烧录和 SRT 共用这一份。例，取原声第 10 到 13 秒放到成片第 2 秒，则源 10.4 到 11.6 的字幕在成片 2.4 到 3.6。跟练时间按最终成片定位。重排后重新核对旁注、图卡和章节。
 
 | 字段 | 内容和约束 |
 |---|---|
 | `title / author / media` | 短标题、署名、素材 ID 到相对文件名的映射。优先使用短 ASCII 标识。相机和参考成片各自独立 |
 | `shots` | 按成片顺序写 `src,start,stop` 或 `board,duration`。可选 `zoom` 静态裁切、`focus` 中心、`push` 正推负退、`dissolve` 起始过渡秒数。过渡包含在本镜头内。`grade.gamma` 默认 1，`balance` 为 RGB 中间调偏移，默认全零。限制 0.64 至 1.15、各通道 ±4，范围内也要核对真实肤色 |
-| `actions` | 按相机源登记 `src,start,stop,label`，至少一个。禁止用画外音时间代替。保留准备至反馈，不能有插帧、变速或转场遮住 |
+| `actions` | 按相机源登记 `src,start,stop,label`，有实操时至少一个。仅 kind 为 talk 且显式声明 demonstration 为 false 的无演示口播可省略。禁止用画外音时间代替。保留准备至反馈，不能有插帧、变速或转场遮住 |
 | `voice` | 按成片时间排列 `id,src,start,stop,at`。start 和 stop 为音频源时间，at 为成片起点。禁止重叠。`fade` 是入出秒数，`curve` 为按本段起点算的 [秒, 增益 dB] 序列 |
 | `music` | 可空，字段同音频片段，无需 id，需经审核后明确 `authorized: true`。音轨不自动补齐 |
 | `cues` | `clip` 指向 voice.id，`start,stop` 为该声音的**源时间**，`text` 为单行，按成片先后排列 |
 | `hero / steps` | 可选片头指定 `duration,kicker`，可加短数字 `number` 与 `unit`。导航项用 `at,label`，可另给持续秒数 `duration` |
 | `end_fade` | 尾画面淡出秒数，默认 0.28。可填 0，收束随本人动作决定 |
+
+## 本期选项
+
+- kind 可取 tutorial、talk、course。aspect 可取 16:9、9:16，fps 可取 25 或 30。默认横屏 25。按[手机素材](mobile-hdr.md)复核导入建议。
+- delivery 支持 cards 与 practice 两个独立布尔开关。未显式指定时按非空 cards 与 chapters 开启。关闭时相应字段可完全省略。需要跟练页且未启用图卡时，每章用三段式 guide。不需要跟练页时不会运行该页的 Playwright 与 ZIP 验收。两种视频、SRT、动作与声音检查始终执行。
+- style_overrides 只允许以下范围。其余调色、阈值和声音标准独立保护。先读[口语微调](colloquial-tuning.md)。开片时的原始样式与个人设置由 engine-lock.json 锁定。work/episode.json 留原稿，base-style.json 与 preferences.json 保存基础，style.json 与 effective.json 记录合并结果。任何一次复检均按对应快照运行。
+
+| 字段 | 单期范围 | 可再次局部指定 |
+|---|---|---|
+| subtitle_scale | 0.85～1.2 倍 | cues |
+| subtitle_y | 字幕中心占画面高度 0.68～0.91，竖屏最多 0.84 | cues |
+| mist_opacity | 0 关闭，或 0.1～0.55 | mist 图层 |
+| chapter_seconds | 0 隐藏，或 1.5～6 秒，遇下一步骤收尾 | steps |
+| push | −0.04～0.04，负值表示退远。只对实拍统一设置 | shots |
+| hero | true 或 false，未指定时尊重原镜表 | 单期 |
+| notes | minimal、standard、detailed。补充型 note 标 extra，关键条件标 essential | note 图层 |
+
+在相应对象内放同名 style_overrides，局部优先。修改后看实际图层，不能用调参绕过遮挡检查。项目内的个人偏好仅供本期使用。
+
+## 过渡加速
+
+只有实拍 shots 内明确设置 `"role":"transition","speed":1.25` 才启用，允许 1.25～1.8。先独立标记原速首次示范和需要的反馈，限制在重复拍打、等待或整理工具。与核心手法或同源同期人声交叠会拒绝。禁止倒放与用变速取代完整演示。
+
+默认 timing 为 original。在原速镜表上选中一段后再加 speed，编译器映射 voice 起点、画面事件、保护区、图卡、章节和音乐尾部。语音采样和 cues 的源时码不变。如果削掉了人声需要的空间，应找到真正无讲话的过渡，或减小压缩量。不要截断原声。已经按成片时间手工重排的工程指定 timing 为 output，避免二次收缩。曲库命令选入的整片底乐按最终时长接入。改时长后重新选取。复核动作范围和 qc/timeline.json。
 
 ## 画面坐标
 
@@ -45,7 +69,7 @@
 
 `cards` 取成片 `at` 的清楚画面，附 `title` 和 1 至 4 组 `rows`，每组为 [短词, 一句动作或条件]，手机正文每行最多 24 字。可按左上宽高 `crop` 指定局部，横版可用 `focus` 调整人像适配。四幅示意自动重排为手机 2×2，只写一条总说明。
 
-`chapters` 用首尾相接的 `start,end,label` 覆盖整片，`card` 从 1 起，也可用 `guide` 的标题和两句话。至少一段带卡且超过 0.6 秒。练习起点一般早于卡面回看点，循环要从准备动作开始。
+`chapters` 用首尾相接的 `start,end,label` 覆盖整片，`card` 从 1 起，也可用 `guide` 的标题和两句话。至少一段超过 0.6 秒。无卡跟练页每章都用 guide。练习起点一般早于卡面回看点，循环要从准备动作开始。
 
 `prepare` 生成图层报告、图版样张和试听分轨，`render` 从头制作并验收，使用不同的新运行名。失败目录保留给排错。`verify` 读取运行快照重新验证，要求能访问同一批输入和发行版本。视频为 `film-4k.mp4` 与 `film-1080p.mp4`，字幕为 `film.srt`。横竖包 `landscape.zip`、`mobile.zip` 独立。`practice.zip` 只含页面、1080p 与移动卡。在正式交付前按 [人工验收](regression-guard.md) 回看。
 

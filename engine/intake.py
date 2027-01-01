@@ -10,6 +10,9 @@ from pathlib import Path
 from engine.paths import HOME, ROOT, dump, external, probe, read, require, sha
 from scripts.new_project import create
 
+from .canvas import suggest
+from .color import classify
+
 KINDS = {
     "video": "mp4 mov m4v mkv webm avi mts m2ts mxf",
     "audio": "wav aif aiff mp3 flac m4a aac ogg opus caf",
@@ -151,6 +154,21 @@ def ingest(directory, paths):
                 }
                 for t in media["streams"]
             ]
+            vt = next(
+                (
+                    s
+                    for s in media["streams"]
+                    if s.get("codec_type") == "video"
+                    and not s.get("disposition", {}).get("attached_pic")
+                ),
+                None,
+            )
+            if i["kind"] == "video" and vt and "width" in vt:
+                i["canvas"] = suggest(vt)
+                try:
+                    i["transfer"] = classify(vt)
+                except ValueError:
+                    i["transfer"] = "needs-review"
             i["seconds"] = media.get("format", {}).get("duration")
             require(
                 any(t.get("codec_type") in ("audio", "video") for t in i["tracks"]),
@@ -160,6 +178,15 @@ def ingest(directory, paths):
             i["warning"] = "无法直接解码，查看原件并决定如何处理"
             continue
         config["media"][i["id"]] = i["file"]
+    primary = max(
+        (i for _, i in items if i.get("canvas") and "参考" not in i["role_hint"]),
+        key=lambda i: float(i.get("seconds") or 0)
+        if str(i.get("seconds")).replace(".", "", 1).isdigit()
+        else 0,
+        default=None,
+    )
+    if primary:
+        config.update({k: primary["canvas"][k] for k in ("fps", "aspect")})
     dump(project / "project.json", config)
     report = {"files": [i for _, i in items], "duplicates": aliases, "skipped": ignored}
     dump(project / "notes/intake.json", report)

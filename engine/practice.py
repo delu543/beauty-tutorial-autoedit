@@ -28,9 +28,7 @@ def fonts(document):
         opts = subset.Options()
         opts.name_IDs = ["*"]
         slim = subset.Subsetter(options=opts)
-        slim.populate(
-            text=chars + "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-        )
+        slim.populate(text=chars + "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
         slim.subset(font)
         buf = io.BytesIO()
         font.save(buf)
@@ -72,6 +70,8 @@ def page(p, run):
         TITLE=html.escape(d["title"]),
         AUTHOR=html.escape(d["author"]),
         COUNT=str(len(chapters)),
+        ASPECT="9/16" if p.canvas.vertical else "16/9",
+        ORIENTATION="portrait" if p.canvas.vertical else "landscape",
         VIDEO="film-1080p.mp4",
         POSTER=dataurl(run / "work/poster.jpg"),
         ACCENT=colors["accent"],
@@ -94,6 +94,7 @@ def test_page(p, run, qc_folder):
         len(p.data["chapters"]),
         len(p.data["cards"]),
         qc_folder,
+        *p.canvas.at(1920),
     )
 
 
@@ -126,8 +127,10 @@ def packages(p, run, verify=False):
     dest = run / "delivery"
     files = lambda size: [dest / size / f"{i + 1:02d}.jpg" for i in range(len(p.data["cards"]))]
     op = verify_zip if verify else archive
-    for size in ["mobile", "landscape"]:
+    for size in ["mobile", "landscape"] if p.cards else []:
         op(dest / (size + ".zip"), files(size), dest)
+    if not p.practice:
+        return
     op(
         dest / "practice.zip",
         [dest / "index.html", dest / "film-1080p.mp4", *files("mobile")],

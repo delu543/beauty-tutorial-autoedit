@@ -10,7 +10,7 @@ from PIL import Image
 from .art import Layers, smooth
 from .boards import board
 from .codec import TAG, choose, options
-from .paths import FPS, H, W, cmd, dump, require
+from .paths import cmd, dump, require
 
 
 def grade(spec):
@@ -25,18 +25,23 @@ def grade(spec):
     ).astype("uint8")[None, :, :]
 
 
-def source_frames(p, m):
+def source_frames(p, m, first=0, count=None, divisor=1):
+    W, H = [i // divisor for i in p.canvas.size]
+    FPS = p.canvas.fps
+    count = count if count is not None else m["frames"]
+    rate = FPS * m.get("speed", 1)
+    seek = m["start"] + first / rate
     key = m["src"]
     track = next(t for t in p._probes[key]["streams"] if t["codec_type"] == "video")
     # Normalize frame cadence, then select the editorial crop before resizing.
-    mat = track.get("color_space")
+    mat = "bt709" if key in p.conversions else track.get("color_space")
     matrix = ":in_color_matrix=" + mat if mat in ("bt709", "bt470bg", "smpte170m") else ""
     zoom = m.get("zoom", 1)
     fx, fy = m.get("focus", [0.5, 0.5])
     ratio = W / H
     crop = f"crop=w='min(iw,ih*{ratio})/{zoom}':h='min(ih,iw/{ratio})/{zoom}':x='clip(iw*{fx}-ow/2,0,iw-ow)':y='clip(ih*{fy}-oh/2,0,ih-oh)'"
     vf = (
-        f"fps={FPS},"
+        f"fps=fps={rate}:start_time=0:eof_action=pass,"
         + crop
         + f",scale={W}:{H}:flags=bicubic+accurate_rnd:out_range=pc"
         + matrix
@@ -52,9 +57,9 @@ def source_frames(p, m):
         "-protocol_whitelist",
         "file,pipe",
         "-ss",
-        str(m["start"]),
+        str(seek),
         "-i",
-        str(p.media[key]),
+        str(p.video(key)),
         "-map",
         "0:v:0",
         "-an",
@@ -64,7 +69,7 @@ def source_frames(p, m):
         "-vf",
         vf,
         "-frames:v",
-        str(m["frames"]),
+        str(count),
         "-f",
         "rawvideo",
         "-",
@@ -72,7 +77,7 @@ def source_frames(p, m):
     lut = grade(m.get("grade", {}))
     with sp.Popen(args, stdout=sp.PIPE, bufsize=2**20) as proc:
         try:
-            for i in range(m["frames"]):
+            for i in range(count):
                 b = proc.stdout.read(W * H * 3)
                 require(len(b) == W * H * 3, f"Decode ended early at shot {m['at']}, frame {i}")
                 yield cv2.LUT(np.frombuffer(b, "uint8").reshape(H, W, 3), lut)
@@ -95,6 +100,7 @@ def reframe(a, m, u):
 
 
 def preflight(p, run):
+    W, H = p.canvas.size
     layers = Layers(p)
     dump(run / "qc/layers.json", layers.rects)
     report = []
@@ -105,59 +111,91 @@ def preflight(p, run):
             rgb = view(t)
             require(rgb.shape == (H, W, 3), "Wrong board size")
             f = Image.fromarray(rgb)
-            f.thumbnail((1280, 720))
+            f.thumbnail(p.canvas.at(1280))
             f.save(
                 run / "qc" / f"plate-{sorted(used).index(key):02d}-{int(100 * t)}.jpg", quality=95
             )
     dump(run / "qc/alignment.json", report)
+    # Board-only HDR stills are discovered during preflight, after timeline compilation.
+    dump(run / "qc/color.json", p.conversions)
     return layers
 
 
-def stream(p, run, layers):
+def shot_frames(p, m, first, count, divisor):
+    import itertools
+
+    total = m["frames"]
+    if "board" in m:
+        make = board(p, m["board"], [])
+
+        def photo(j):
+            rgb = make(j / max(1, total - 1))
+            if divisor != 1:
+                rgb = cv2.resize(rgb, p.canvas.at(3840 // divisor), interpolation=cv2.INTER_AREA)
+            return rgb
+
+        if m["board"] in p.data["boards"] and p.data["boards"][m["board"]]["kind"] != "compare":
+            base = photo(first)
+            src = map(np.copy, itertools.repeat(base, count))
+        else:
+            src = (photo(j) for j in range(first, first + count))
+    else:
+        src = source_frames(p, m, first, count, divisor)
+    for j, rgb in enumerate(src, first):
+        yield reframe(rgb, m, j / max(1, total - 1))
+
+
+def stream(p, run, layers, start=0, stop=None, divisor=1):
+    FPS = p.canvas.fps
+    stop = p.frames if stop is None else stop
+    preview = run is None
     previous = None
     count = 0
     cards = {}
     guides = {}
-    for i, n in enumerate(p.data["cards"], 1):
-        cards.setdefault(math.floor(n["at"] * FPS + 1e-6), []).append(i)
-    for i, n in enumerate(p.data["chapters"]):
-        if n.get("guide"):
-            guides.setdefault(int((n["start"] + n["end"]) * FPS / 2), []).append(i)
+    if not preview:
+        for i, n in enumerate(p.data["cards"], 1):
+            cards.setdefault(math.floor(n["at"] * FPS + 1e-6), []).append(i)
+        for i, n in enumerate(p.data["chapters"]):
+            if n.get("guide"):
+                guides.setdefault(int((n["start"] + n["end"]) * FPS / 2), []).append(i)
     hero_end = p.data.get("hero", {}).get("duration", 0.5)
     poster = min(p.frames - 1, round(0.58 * FPS * hero_end))
-    for m in p.shots:
+    for idx, m in enumerate(p.shots):
+        offset = round(m["at"] * FPS)
         total = m["frames"]
+        first = max(0, start - offset)
+        last = min(stop - offset, total)
+        if last <= first:
+            continue
         fade = round(m.get("dissolve", 0) * FPS)
-        if "board" in m:
-            make = board(p, m["board"], [])
-            src = (make(j / max(1, total - 1)) for j in range(total))
-        else:
-            src = source_frames(p, m)
-        for j, rgb in enumerate(src):
-            pos = j / max(1, total - 1)
-            image = reframe(rgb, m, pos)
+        if first < fade and previous is None:
+            before = p.shots[idx - 1]
+            (previous,) = shot_frames(p, before, before["frames"] - 1, 1, divisor)
+        for j, image in enumerate(shot_frames(p, m, first, last - first, divisor), first):
             if j < fade:
                 k = smooth((j + 1) / (fade + 1))
                 image = cv2.addWeighted(previous, 1 - k, image, k, 0)
             if j == total - 1:
                 previous = image.copy()
-            t = count / FPS
-            if count in cards:
+            frame = offset + j
+            t = frame / FPS
+            if frame in cards:
                 clean = layers.apply(image.copy(), t, True)
-                for key in cards[count]:
+                for key in cards[frame]:
                     Image.fromarray(clean).save(run / "work" / f"card-{key}.png", compress_level=1)
-            for key in guides.get(count, []):
-                Image.fromarray(image).resize((960, 540), Image.Resampling.LANCZOS).save(
+            for key in guides.get(frame, []):
+                Image.fromarray(image).resize(p.canvas.at(960), Image.Resampling.LANCZOS).save(
                     run / "work" / f"guide-{key}.jpg", quality=94
                 )
-            if count == poster:
+            if not preview and frame == poster:
                 slide = image.copy()
                 for a, b, pix, x, y, kind, *_ in layers.events:
                     if kind == "hero" and a <= t < b:
                         from .overlay import blend
 
                         blend(slide, pix, x, y)
-                Image.fromarray(slide).resize((1600, 900), Image.Resampling.LANCZOS).save(
+                Image.fromarray(slide).resize(p.canvas.at(1600), Image.Resampling.LANCZOS).save(
                     run / "work/poster.jpg", quality=94
                 )
             layers.apply(image, t)
@@ -168,7 +206,7 @@ def stream(p, run, layers):
                 )
             count += 1
             yield image
-    require(count == p.frames, "Video count diverged")
+    require(count == stop - start, "Video count diverged")
 
 
 def encode(p, run, layers):
@@ -176,8 +214,10 @@ def encode(p, run, layers):
     target = run / "delivery"
     main = target / "film-4k.mp4"
     mobile = target / "film-1080p.mp4"
-    enc = choose(W)
-    second = choose(1920)
+    W, H = p.canvas.size
+    FPS = p.canvas.fps
+    enc = choose(3840, fps=FPS, vertical=p.canvas.vertical)
+    second = choose(1920, fps=FPS, vertical=p.canvas.vertical)
     args = [
         "ffmpeg",
         "-v",
@@ -205,7 +245,7 @@ def encode(p, run, layers):
         "3",
         "-vf",
         "scale=iw:ih:in_range=pc:out_range=tv:out_color_matrix=bt709:flags=bicubic,format=yuv420p,setsar=1",
-        *options(enc, W),
+        *options(enc, 3840, FPS),
         "-c:a",
         "aac",
         "-b:a",
@@ -238,10 +278,10 @@ def encode(p, run, layers):
         "-map",
         "0:a",
         "-vf",
-        "scale=1920:1080:flags=lanczos",
+        f"scale={W // 2}:{H // 2}:flags=lanczos",
         "-filter_threads",
         "3",
-        *options(second, 1920),
+        *options(second, 1920, FPS),
         "-c:a",
         "copy",
         *TAG,

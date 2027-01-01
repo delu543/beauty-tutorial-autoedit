@@ -4,6 +4,7 @@ import platform
 
 import numpy as np
 
+from .color import prepare
 from .paths import HOME, cmd, dump, external, probe, require, within
 
 
@@ -26,6 +27,11 @@ def inspect(folder, name, transcribe=False, model=None):
         data = probe(src)
         dump(dest / "metadata.json", data)
         if any(t["codec_type"] == "video" for t in data["streams"]):
+            view, info = prepare(
+                d, src, next(t for t in data["streams"] if t["codec_type"] == "video")
+            )
+            if info:
+                dump(dest / "color.json", info)
             cmd(
                 "ffmpeg",
                 "-v",
@@ -35,7 +41,7 @@ def inspect(folder, name, transcribe=False, model=None):
                 "-protocol_whitelist",
                 "file,pipe",
                 "-i",
-                src,
+                view,
                 "-an",
                 "-vf",
                 "fps=1/2,scale=384:-2,tile=4x5",

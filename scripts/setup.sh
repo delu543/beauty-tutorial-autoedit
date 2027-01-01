@@ -35,7 +35,7 @@ fi
 mkdir -p "$BEAUTY_HOME/node"
 cp package.json package-lock.json "$BEAUTY_HOME/node/"
 npm ci --include=optional --prefix "$BEAUTY_HOME/node" --ignore-scripts --no-fund --no-audit
-if ! ffmpeg -hide_banner -h full 2>/dev/null | grep -q -- "-fps_mode" || ! ffprobe -version >/dev/null 2>&1 || ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264; then
+if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' zscale ' || ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' tonemap ' || ! ffmpeg -hide_banner -h full 2>/dev/null | grep -q -- "-fps_mode" || ! ffprobe -version >/dev/null 2>&1 || ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264; then
     "$PY" -m pip install --quiet --only-binary=:all: 'imageio-ffmpeg==0.6.0'
     "$PY" -I -B scripts/environment.py --media
     hash -r

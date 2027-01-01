@@ -48,3 +48,9 @@ env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/beauty verify "$CHECK/新片 with
 ```
 
 确认匿名查询范围仅为本仓库的公开 HTTPS 标签。更新涉及下载时，再测试正常镜像、下载失败、哈希错误和无下载的缓存命中。客户不能被要求登录 GitHub 或把凭证放进镜像地址。
+
+## v1.2 扩展回归
+
+1. 在上面的同一精简环境运行 `scripts/beauty smoke-mobile "$CHECK-mobile"`。与默认 smoke 合并覆盖两种画幅和帧率、纯口播、仅卡、仅页、完整交付、真实转码、重复变速和带声预览。测试强制隔离创作者目录。每次使用新目录。
+2. 在支持的 Apple 设备上可先用 `swiftc -O tests/apple_hdr.swift -o "$CHECK-dv"` 编译，再执行 `"$CHECK-dv" "$CHECK.mov"`。只生成灰阶、暖色和移动方块。以 ffprobe 复核 Profile 8、兼容标识 4、HLG 和 RPU 后，在上述 env 命令中附加 `BEAUTY_TEST_DV="$CHECK.mov"`。只能传入该合成测试文件。其他系统不声称完成 Dolby Vision 动态元数据验证。
+3. 检查 mobile.json 的冷暖缓存时间、局部和终片同帧误差、授权状态和所有交付组合。用独立 CODEX_HOME 在正式版上验证免登录安装、从旧版自动升级和旧项目 resume，核实旧锁摘要未改变。仅发布源码。测试素材和记录不进入 Git。

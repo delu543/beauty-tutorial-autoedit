@@ -1,4 +1,4 @@
-"""Read-only review of marked actions on a normal-speed picture timeline.
+"""Read-only review of protected actions, including transition-only retiming.
 
 Usage: python3 tools/check_actions.py edit.json actions.json
 edit.json: {"fps":30,"cuts":[{"src":"host","start":1,"stop":9}]}
@@ -46,7 +46,28 @@ def audit(plan, actions):
     for i, cut in enumerate(plan["cuts"]):
         src, a, b = span(cut)
         frames = round((b - a) * fps)
-        if frames < 1 or cut.get("speed", 1) != 1 or cut.get("reverse"):
+        if "output_frames" in cut:
+            ticks = cut["output_frames"]
+            if type(ticks) is not int or abs(ticks - (b - a) * fps) > 1 + EPS:
+                raise ValueError("Bad output frame count")
+            frames = ticks
+        speed = cut.get("speed", 1)
+        if speed != 1:
+            if (
+                not number(speed)
+                or not 1.25 <= speed <= 1.8
+                or cut.get("role") != "transition"
+                or cut.get("reverse")
+                or round(frames / speed) < 1
+            ):
+                raise ValueError("Only non-teaching transitions may be accelerated")
+            for mark in actions:
+                k, lo, hi = span(mark)
+                if src == k and lo < b and hi > a:
+                    raise ValueError("Protected action intersects a speed change")
+            cursor += round(frames / speed)
+            continue
+        if frames < 1 or cut.get("reverse"):
             raise ValueError(f"第 {i + 1} 段不足一帧或使用变速、倒放，需另行核查")
         out = cursor / fps
         end = min(b, a + frames / fps)

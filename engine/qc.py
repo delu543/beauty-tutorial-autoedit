@@ -8,22 +8,24 @@ from PIL import Image, ImageDraw
 
 from .art import font
 from .audio import measure
-from .paths import FPS, RATE, W, cmd, dump, probe, read, require, sha, stamp
+from .paths import RATE, cmd, dump, probe, read, require, sha, stamp
 from .picture import preflight
 from .practice import packages, test_page
 from .project import captions
 
 
-def specs(file, p, width):
+def specs(file, p, long_edge):
+    width, height = p.canvas.at(long_edge)
+    FPS = p.canvas.fps
     data = probe(file)
     video, audio = [
         next(t for t in data["streams"] if t["codec_type"] == kind) for kind in ("video", "audio")
     ]
     for k, v in dict(
         width=width,
-        height=width * 9 // 16,
+        height=height,
         codec_name="h264",
-        avg_frame_rate="25/1",
+        avg_frame_rate=f"{FPS}/1",
         color_transfer="bt709",
         color_primaries="bt709",
         color_space="bt709",
@@ -69,12 +71,20 @@ def specs(file, p, width):
         text=True,
     ).strip()
     return dict(
-        file=file.name, width=width, frames=p.frames, duration=p.duration, audio=digest, **result
+        file=file.name,
+        width=width,
+        height=height,
+        fps=FPS,
+        frames=p.frames,
+        duration=p.duration,
+        audio=digest,
+        **result,
     )
 
 
 def screen(file, p, folder, contact):
-    w, h = 384, 216
+    FPS = p.canvas.fps
+    w, h = p.canvas.at(384)
     args = [
         "ffmpeg",
         "-v",
@@ -183,12 +193,15 @@ def verify(p, run, rechecking=False):
         "Engine, snapshot or source changed. Use the original release and inputs.",
     )
     require(
-        read(run / "work/episode.json") == p.data and read(run / "work/style.json") == p.style,
+        read(run / "work/episode.json") == p.raw
+        and read(run / "work/effective.json") == p.data
+        and read(run / "work/style.json") == p.style,
         "Project diverged from the candidate snapshot",
     )
     require(
         (out / "film.srt").read_text(encoding="utf8") == captions(p.cues), "Wrong subtitle file"
     )
+    require(read(q / "color.json") == p.conversions, "Color recipe changed")
     require(read(q / "actions.json") == p.action_report, "Action results changed")
     checks = read(q / "edges.json")
     require(
@@ -199,10 +212,10 @@ def verify(p, run, rechecking=False):
     )
     qc_out = rechecking / "qc" if rechecking else q
     results = []
-    for key, width in [("4k", W), ("1080p", 1920)]:
+    for key, width in [("4k", 3840), ("1080p", 1920)]:
         file = out / f"film-{key}.mp4"
         result = specs(file, p, width)
-        screen(file, p, qc_out, width == W)
+        screen(file, p, qc_out, width == 3840)
         print(
             "PASS",
             key,
@@ -216,7 +229,7 @@ def verify(p, run, rechecking=False):
         )
         results.append(result)
     require(results[0]["audio"] == results[1]["audio"], "Delivery soundtrack mismatch")
-    for size in ("landscape", "mobile"):
+    for size in ("landscape", "mobile") if p.cards else []:
         require(
             len(list((out / size).glob("*.jpg"))) == len(p.data["cards"]), "Card count mismatch"
         )
@@ -224,7 +237,20 @@ def verify(p, run, rechecking=False):
             with Image.open(out / size / f"{i + 1:02d}.jpg") as card:
                 card.load()
                 require(list(card.size) == p.style["delivery"][size], "Card resolution mismatch")
-    test_page(p, run, qc_out)
+    if p.practice:
+        test_page(p, run, qc_out)
+    else:
+        require(
+            not (out / "index.html").exists() and not (out / "practice.zip").exists(),
+            "Unexpected practice files",
+        )
+    if not p.cards:
+        require(
+            not any(
+                (out / n).exists() for n in ("landscape", "mobile", "mobile.zip", "landscape.zip")
+            ),
+            "Unexpected cards",
+        )
     dump(qc_out / "streams.json", results)
     return results
 
@@ -252,6 +278,7 @@ def evidence(run):
             "alignment.json",
             "mix.json",
             "codecs.json",
+            "color.json",
         ]
     }
 

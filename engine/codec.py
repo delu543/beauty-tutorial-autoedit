@@ -24,18 +24,19 @@ TAG = [
 ]
 
 
-def options(name, width):
+def options(name, width, fps=FPS):
     rate = "25M" if width == 3840 else "6800k"
     tune = (
         ["-allow_sw", "0", "-b:v", rate, "-maxrate", "36M" if width == 3840 else "10M"]
         if name == "h264_videotoolbox"
         else ["-crf", "16", "-preset", "medium", "-threads", "4"]
     )
-    return ["-c:v", name, "-profile:v", "high", "-g", str(2 * FPS), *tune, *COLOR]
+    return ["-c:v", name, "-profile:v", "high", "-g", str(2 * fps), *tune, *COLOR]
 
 
 @lru_cache(maxsize=4)
-def choose(width, requested="auto"):
+def choose(width, requested="auto", fps=FPS, vertical=False):
+    w, h = (width * 9 // 16, width) if vertical else (width, width * 9 // 16)
     requested = os.getenv("BEAUTY_ENCODER", requested)
     require(requested in ("auto", "libx264", "h264_videotoolbox"), "Unsupported encoder")
     for name in ("h264_videotoolbox", "libx264"):
@@ -50,10 +51,10 @@ def choose(width, requested="auto"):
                 "-f",
                 "lavfi",
                 "-i",
-                f"color=s={width}x{width * 9 // 16}:r={FPS}",
+                f"color=s={w}x{h}:r={fps}",
                 "-frames:v",
                 "2",
-                *options(name, width),
+                *options(name, width, fps),
                 "-f",
                 "null",
                 "-",

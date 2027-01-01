@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
-const [run,dur,num,count,target]=process.argv.slice(2);
+const [run,dur,num,count,target,w='1920',h='1080']=process.argv.slice(2);
 const qc=target||path.join(run,'qc');
 (async()=>{
  const browser=await launch();
@@ -16,7 +16,7 @@ const qc=target||path.join(run,'qc');
   await page.waitForFunction(()=>document.querySelector('video').readyState>=1);
   const meta=await page.evaluate(()=>[video.duration,video.videoWidth,video.videoHeight,clips.length,cards.length]);
   assert(Math.abs(meta[0]-Number(dur))<.045);
-  assert.deepEqual(meta.slice(1),[1920,1080,Number(num),Number(count)]);
+  assert.deepEqual(meta.slice(1),[Number(w),Number(h),Number(num),Number(count)]);
   const nav=page.locator('nav button');
   assert.equal(await nav.count(),Number(num));
   const shot=async name=>page.screenshot({path:path.join(qc,name+'.jpg'),type:'jpeg',quality:91,fullPage:true});
@@ -31,7 +31,8 @@ const qc=target||path.join(run,'qc');
    if(result[4])assert.equal(result[3],'mobile/'+String(result[4]).padStart(2,'0')+'.jpg');
    tested.push(result.slice(0,3));
   }
-  const m=await page.evaluate(()=>clips.findIndex(c=>c[3]&&c[1]-c[0]>.6));
+  const card=await page.evaluate(()=>clips.findIndex(c=>c[3]));
+  const m=await page.evaluate(()=>clips.findIndex(c=>c[1]-c[0]>.6));
   assert(m>=0);await nav.nth(m).click();
   await page.locator('#slow').click();await page.locator('#loop').click();
   await page.waitForFunction(()=>video.playbackRate===.75&&!video.seeking&&looping);
@@ -46,13 +47,14 @@ const qc=target||path.join(run,'qc');
     await page.evaluate(()=>{video.currentTime=clips[0][1]-.16});
     await page.waitForFunction(()=>idx===1&&!video.seeking);
   }
-  await nav.nth(m).click();
+  if(card>=0){await nav.nth(card).click();
   const pp=page.waitForEvent('popup');await page.locator('#card').click();
   const pop=await pp;await pop.waitForLoadState('load');
   assert(await pop.evaluate(()=>document.images[0].naturalWidth===1800));
   assert(await page.evaluate(()=>video.paused));
+  }
   assert.deepEqual(errors,[]);
   fs.writeFileSync(path.join(qc,'browser.json'),JSON.stringify({tested,meta,errors,offline:true}));
-  console.log('PASS Playwright offline | '+num+' chapters, '+count+' cards, seek/loop/.75x/1x/continuous/zoom/390px');
+  console.log('PASS Playwright offline | '+num+' chapters, '+count+' cards, seek/loop/.75x/1x/continuous/390px'+(card>=0?'/zoom':''));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

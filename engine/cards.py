@@ -7,6 +7,19 @@ from .paths import H, W, require, stamp
 from .project import unit
 
 
+def wrap_note(line, columns=10):
+    """Balance short Chinese lines. Keep closing punctuation with the previous word."""
+    parts = []
+    while len(line) > columns:
+        rows = (len(line) + columns - 1) // columns
+        cut = round(len(line) / rows)
+        while cut > 1 and line[cut] in "。，、！：；？）”」』":
+            cut -= 1
+        parts.append(line[:cut])
+        line = line[cut:]
+    return [*parts, line]
+
+
 def draw(p, run, i, info, mobile):
     s = p.style
     title = info["title"]
@@ -19,7 +32,14 @@ def draw(p, run, i, info, mobile):
             min(w, h) > 0 and x >= 0 and y >= 0 and x + w <= 1 and y + h <= 1,
             "Card crop exceeds frame",
         )
-        img = img.crop((round(x * W), round(y * H), round((x + w) * W), round((y + h) * H)))
+        img = img.crop(
+            (
+                round(x * img.width),
+                round(y * img.height),
+                round((x + w) * img.width),
+                round((y + h) * img.height),
+            )
+        )
     w, h = (1800, 2400) if mobile else (W, H)
     board = ground(s, w, h)
     draw = ImageDraw.Draw(board)
@@ -38,8 +58,43 @@ def draw(p, run, i, info, mobile):
         label(board, s, 98, 320, title, 109, 1600, "serif", 555)
         kind = layout.get("kind") if "crop" not in info else None
         if kind == "swatches":
-            img = img.crop((1860, 340, 3662, 1707))
-        if kind == "diagram" and len(layout["items"]) == 4:
+            img = img.crop((180, 990, 1982, 2357) if p.canvas.vertical else (1860, 340, 3662, 1707))
+        if p.canvas.vertical and kind == "compare":
+            # Reflow exact registered panels, without the video's title and subtitle gutters.
+            for j, item in enumerate(layout["items"]):
+                top = 505 + 1460 * j
+                panel = img.crop((0, top, 2160, top + 1210))
+                panel.thumbnail((916, 512), Image.Resampling.LANCZOS)
+                y = 435 + j * 548
+                board.paste(panel, (758, y))
+                label(board, s, 106, y + 155, f"{j + 1:02}", 66, 445, "numeral", 500, "accent")
+                label(
+                    board,
+                    s,
+                    106,
+                    y + 285,
+                    item["label"],
+                    min(82, 594 // max(len(item["label"]), 1)),
+                    620,
+                    "serif",
+                    530,
+                )
+                rule(108, 664, y + 398)
+        elif p.canvas.vertical and not kind and "crop" not in info:
+            # Preserve the full-height gesture, with notes alongside the frame.
+            photo = ImageOps.contain(img, (913, 1640), Image.Resampling.LANCZOS)
+            board.paste(photo, (100, 475))
+            step = 1590 / len(rows)
+            for j, (k, v) in enumerate(rows):
+                y = 500 + j * step
+                rule(1088, 1690, y)
+                label(board, s, 1088, y + 85, k, 61, 589, tone="accent")
+                require(0 < len(v) <= 24, "Split a dense mobile note")
+                chunks = wrap_note(v)
+                for index, line in enumerate(chunks):
+                    label(board, s, 1088, y + 187 + index * 77, line, 56, 602, weight=445)
+            rows = []
+        elif kind == "diagram" and len(layout["items"]) == 4:
             for j, it in enumerate(layout["items"]):
                 from .boards import face
 
@@ -67,7 +122,25 @@ def draw(p, run, i, info, mobile):
     else:
         # Preserve comparison geometry; choose a portrait crop only on an explicit focal instruction.
         half = "focus" in info
-        if half:
+        if p.canvas.vertical and layout.get("kind") == "compare" and not info.get("crop"):
+            for j, item in enumerate(layout["items"]):
+                top = 505 + 1460 * j
+                panel = img.crop((0, top, 2160, top + 1210))
+                panel.thumbnail((1550, 867), Image.Resampling.LANCZOS)
+                board.paste(panel, (112, 82 + j * 949))
+                label(
+                    board,
+                    s,
+                    1710,
+                    492 + j * 949,
+                    item["label"],
+                    min(86, 600 // len(item["label"])),
+                    644,
+                    "serif",
+                    530,
+                )
+            x, span = 2440, 1260
+        elif half:
             pic = ImageOps.fit(
                 img, (1800, 1940), Image.Resampling.LANCZOS, centering=tuple(unit(info["focus"]))
             )

@@ -56,13 +56,18 @@ def inspect(name, blob, forbid, mode):
         or len(p.parts) == 1
         and name not in NAMES
         or len(p.parts) > 1
-        and (p.parts[0] not in TOP or (p.suffix not in EXT and name != "scripts/beauty"))
+        and (
+            p.parts[0] not in TOP
+            or (p.suffix not in EXT and name not in ("scripts/beauty", "tests/apple_hdr.swift"))
+        )
     ):
         errors.append("unapproved_file_or_media")
     if re.search(
-        r"(?i)(?:^|/)(?:project|reply|answers|customer|client|secrets|credentials|intake|engine-lock|episode|profile\.private)\.json$",
+        r"(?i)(?:^|/)(?:preferences|library|clearance|personal|project|reply|answers|customer|client|secrets|credentials|intake|engine-lock|episode|profile\.private)\.json$",
         name,
     ):
+        errors.append("local_data")
+    if any(part in (".creator", "tracks", "previews", "runs") for part in p.parts):
         errors.append("local_data")
     if len(blob) > 256 * 1024:
         errors.append("oversized")

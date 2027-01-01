@@ -93,3 +93,9 @@ notes/
 runs/
 intake.json
 BeautyProjects/
+.creator/
+preferences.json
+library.json
+clearance.json
+previews/
+tracks/
