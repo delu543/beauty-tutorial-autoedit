@@ -60,3 +60,7 @@ env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/beauty verify "$CHECK/新片 with
 - 换版时同步正式标签入口、安装文档和首屏提示词。先运行 `scripts/release_audit.py --prepare` 固定启动器里的客户端哈希和正式标签，再核对 release.json。启动器哈希从同一正式标签的 release.json 获取。不要只更改 main 或复用旧标签。
 - 用隔离的 HOME、空技能目录、精简 PATH 验证无 Git、开发工具和预装浏览器的 Mac 启动。分别验证 --core、--check-core、完整安装、同版修复、离线重开与旧版 resume。有预下载的模型或字体应注明。发布后从匿名 HTTPS 端点实际重装和核验 tag、commit、清单、公开状态。
 - 运行新装测试，覆盖混合文件夹、HEIC、转写重入、选段时钟、错误字幕、遮挡、漏手法及不同数字导航。在 smoke 工程执行 deliver，应因没有真实审片记录而失败，不能放宽规则让合成音通过审听。真人回测在仓库之外进行，记录匹配方法、漏词数和未覆盖条件，禁止把隐私样片或转写写进测试。
+
+## 导演与参照回归
+
+每次发布同时跑 smoke-director。确认省略静音手法的反例被发现，原始登记不会随镜表删除，九组对照能离线播放，缺审者不得交付。加案例同步更新 assets/studies.json、engine/atlas.py、[参照说明](study-library.md)、tests 与体检契约。对照时固定同源、同画幅、匹配响度，保留一项观众复述与一项创作者风格判断。没有真人未剪样本或未获直接同意时不声称完成客户盲验。

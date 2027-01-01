@@ -19,7 +19,8 @@ def specs(file, p, long_edge):
     FPS = p.canvas.fps
     data = probe(file)
     video, audio = [
-        next(t for t in data["streams"] if t["codec_type"] == kind) for kind in ("video", "audio")
+        next(t for t in data["streams"] if t["codec_type"] == kind)
+        for kind in ("video", "audio")
     ]
     for k, v in dict(
         width=width,
@@ -136,7 +137,9 @@ def screen(file, p, folder, contact):
                 delta = float(np.abs(light - prev).mean()) if prev is not None else 0.0
                 changes.append(delta)
                 prev = light
-                if contact and (index % every == 0 or index == p.frames - 1 or index in shots):
+                if contact and (
+                    index % every == 0 or index == p.frames - 1 or index in shots
+                ):
                     pos = taken % 32
                     if pos == 0:
                         sheet = Image.new("RGB", ((w + 2) * 4, (h + 2) * 8), "#221c1b")
@@ -151,7 +154,9 @@ def screen(file, p, folder, contact):
                     )
                     sheet.paste(tile, ((pos % 4) * (w + 2), (pos // 4) * (h + 2)))
                     if pos == 31 or index == p.frames - 1:
-                        sheet.save(folder / f"sheet-{taken // 32 + 1:03d}.jpg", quality=94)
+                        sheet.save(
+                            folder / f"sheet-{taken // 32 + 1:03d}.jpg", quality=94
+                        )
                     taken += 1
                 index += 1
             require(proc.wait() == 0 and index == p.frames, "Incomplete video decode")
@@ -160,7 +165,8 @@ def screen(file, p, folder, contact):
                 proc.terminate()
     stops = []
     for val, g in itertools.groupby(
-        range(1, index), lambda i: i not in still and i not in shots and changes[i] < 0.35
+        range(1, index),
+        lambda i: i not in still and i not in shots and changes[i] < 0.35,
     ):
         group = list(g)
         if val and len(group) >= 7:
@@ -174,7 +180,11 @@ def screen(file, p, folder, contact):
         reverse=True,
     )[:10]
     report = dict(
-        frames=index, samples=taken, black_frames=dark, review_stills=stops, review_changes=large
+        frames=index,
+        samples=taken,
+        black_frames=dark,
+        review_stills=stops,
+        review_changes=large,
     )
     dump(folder / (file.stem + "-decode.json"), report)
     require(
@@ -199,14 +209,18 @@ def verify(p, run, rechecking=False):
         "Project diverged from the candidate snapshot",
     )
     require(
-        (out / "film.srt").read_text(encoding="utf8") == captions(p.cues), "Wrong subtitle file"
+        (out / "film.srt").read_text(encoding="utf8") == captions(p.cues),
+        "Wrong subtitle file",
     )
     require(read(q / "color.json") == p.conversions, "Color recipe changed")
     require(read(q / "actions.json") == p.action_report, "Action results changed")
     checks = read(q / "edges.json")
     require(
         len(checks) == 2 * len(p.data["voice"])
-        and all(not x["alert"] and x["dbfs"] <= p.style["audio"]["edge_limit"] for x in checks)
+        and all(
+            not x["alert"] and x["dbfs"] <= p.style["audio"]["edge_limit"]
+            for x in checks
+        )
         and read(q / "cut-alerts.json") == [],
         "Missing, stale or nonempty cut report",
     )
@@ -231,12 +245,16 @@ def verify(p, run, rechecking=False):
     require(results[0]["audio"] == results[1]["audio"], "Delivery soundtrack mismatch")
     for size in ("landscape", "mobile") if p.cards else []:
         require(
-            len(list((out / size).glob("*.jpg"))) == len(p.data["cards"]), "Card count mismatch"
+            len(list((out / size).glob("*.jpg"))) == len(p.data["cards"]),
+            "Card count mismatch",
         )
         for i in range(len(p.data["cards"])):
             with Image.open(out / size / f"{i + 1:02d}.jpg") as card:
                 card.load()
-                require(list(card.size) == p.style["delivery"][size], "Card resolution mismatch")
+                require(
+                    list(card.size) == p.style["delivery"][size],
+                    "Card resolution mismatch",
+                )
     if p.practice:
         test_page(p, run, qc_out)
     else:
@@ -247,7 +265,8 @@ def verify(p, run, rechecking=False):
     if not p.cards:
         require(
             not any(
-                (out / n).exists() for n in ("landscape", "mobile", "mobile.zip", "landscape.zip")
+                (out / n).exists()
+                for n in ("landscape", "mobile", "mobile.zip", "landscape.zip")
             ),
             "Unexpected cards",
         )
@@ -305,23 +324,17 @@ def seal(p, run):
             )
     dump(run / "qc/editorial.json", pending)
     dump(run / "qc/evidence.json", evidence(run))
+    from .editorial import template
+
     dump(
         run / "qc/review-template.json",
-        {
-            "candidate": sha(run / "qc/evidence.json"),
-            "reviewer": "",
-            "role": "",
-            "decisions": {i["id"]: "" for i in pending["items"]},
-            "normal_speed_listening": False,
-            "compare_raw_skin": False,
-            "gestures_and_occlusion": False,
-            "terms_and_conditions": False,
-            "phone_and_cards": False,
-            "music_and_rights": False,
-            "notes": "",
-        },
+        template(pending, sha(run / "qc/evidence.json")),
     )
-    print("PASS archives, hashes | candidate only, review pending:", run / "delivery", flush=True)
+    print(
+        "PASS archives, hashes | candidate only, review pending:",
+        run / "delivery",
+        flush=True,
+    )
 
 
 def recheck(p, run, handoff=False):
@@ -340,25 +353,15 @@ def recheck(p, run, handoff=False):
         (check / "qc").mkdir()
         preflight(p, check)
         for name in ("layers.json", "alignment.json"):
-            require(read(q / name) == read(check / "qc" / name), "Preflight drift: " + name)
+            require(
+                read(q / name) == read(check / "qc" / name), "Preflight drift: " + name
+            )
         verify(p, run, check)
     review = run / "qc/review.json"
     if review.exists():
         form = read(review)
         require(
-            form["candidate"] == sha(run / "qc/evidence.json")
-            and form["reviewer"].strip()
-            and all(
-                form.get(k) is True
-                for k in (
-                    "normal_speed_listening",
-                    "compare_raw_skin",
-                    "gestures_and_occlusion",
-                    "terms_and_conditions",
-                    "phone_and_cards",
-                    "music_and_rights",
-                )
-            ),
+            form.get("candidate") == sha(q / "evidence.json"),
             "Missing or stale review fields",
         )
         from .editorial import acceptance
@@ -366,7 +369,21 @@ def recheck(p, run, handoff=False):
         acceptance(form, read(q / "editorial.json"))
         print("Review recorded:", form["role"], form["reviewer"])
         if handoff:
+            from .preferences import atomic
+
+            atomic(
+                q / "handoff.json",
+                dict(
+                    candidate=form["candidate"],
+                    role=form["role"],
+                    review=sha(review),
+                    episode=sha(run / "work/episode.json"),
+                ),
+            )
             print("PASS reviewed delivery", run / "delivery")
     else:
-        require(not handoff, "尚未完成逐项审片。先核对 qc/editorial.json 与 review-template.json")
+        require(
+            not handoff,
+            "尚未完成逐项审片。先核对 qc/editorial.json 与 review-template.json",
+        )
         print("Automatic checks passed. Human review still pending.")

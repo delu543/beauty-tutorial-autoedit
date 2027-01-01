@@ -73,7 +73,12 @@ class FirstUse(unittest.TestCase):
             patch.object(
                 client.sp,
                 "run",
-                side_effect=[subprocess.CalledProcessError(1, "check"), None, None, None],
+                side_effect=[
+                    subprocess.CalledProcessError(1, "check"),
+                    None,
+                    None,
+                    None,
+                ],
             ) as run,
         ):
             client.validate(ROOT, False)
@@ -111,7 +116,15 @@ class FirstUse(unittest.TestCase):
         if sys.platform == "darwin":
             source.save(self.base / "probe.png")
             subprocess.run(
-                ["/usr/bin/sips", "-s", "format", "heic", self.base / "probe.png", "--out", image],
+                [
+                    "/usr/bin/sips",
+                    "-s",
+                    "format",
+                    "heic",
+                    self.base / "probe.png",
+                    "--out",
+                    image,
+                ],
                 check=True,
                 capture_output=True,
             )
@@ -123,15 +136,21 @@ class FirstUse(unittest.TestCase):
         self.assertEqual(item["role_hint"], "封面候选")
         self.assertIn("conversion", item)
         self.assertEqual(before, image.read_bytes())
-        new = self.dest / "inputs" / read(self.dest / "project.json")["media"][item["id"]]
+        new = (
+            self.dest / "inputs" / read(self.dest / "project.json")["media"][item["id"]]
+        )
         with Image.open(new) as f:
             self.assertEqual(f.size, (384, 288))
-            self.assertLess(max(abs(a - b) for a, b in zip(f.getpixel((0, 0)), (138, 94, 74))), 6)
+            self.assertLess(
+                max(abs(a - b) for a, b in zip(f.getpixel((0, 0)), (138, 94, 74))), 6
+            )
 
     def test_disk_refusal_before_import(self):
         path = self.base / "test.txt"
         path.write_text("demo")
-        with patch.object(space.shutil, "disk_usage", return_value=SimpleNamespace(free=1)):
+        with patch.object(
+            space.shutil, "disk_usage", return_value=SimpleNamespace(free=1)
+        ):
             with self.assertRaisesRegex(ValueError, "MiB"):
                 intake.ingest(self.dest, [path])
         self.assertFalse(self.dest.exists())
@@ -170,7 +189,9 @@ class FirstUse(unittest.TestCase):
         self.assertTrue(d["rough_cut"])
         self.assertTrue(d["actions"] and d["steps"])
         self.assertEqual(d["voice"][0]["src"], "x")
-        self.assertTrue(all(a["stop"] <= b["start"] for a, b in zip(d["cues"], d["cues"][1:])))
+        self.assertTrue(
+            all(a["stop"] <= b["start"] for a, b in zip(d["cues"], d["cues"][1:]))
+        )
         self.assertTrue("不要" in "".join(r["text"] for r in d["cues"]))
 
     def test_no_invented_dialogue(self):
@@ -179,7 +200,8 @@ class FirstUse(unittest.TestCase):
         for kind in ("talk", "course", "tutorial"):
             d = director.scaffold({"fps": 25}, "a", "a", 4, self.rows, kind, "")
             self.assertEqual(
-                "".join(r["text"] for r in d["cues"]), "".join(r["text"] for r in self.rows)
+                "".join(r["text"] for r in d["cues"]),
+                "".join(r["text"] for r in self.rows),
             )
 
     def test_preserve_teaching_signals(self):
@@ -211,7 +233,9 @@ class FirstUse(unittest.TestCase):
         report["rough"] = False
         with self.assertRaises(ValueError):
             editorial.acceptance(dict(form, decisions={}), report)
-        self.assertTrue(editorial.acceptance(form, report))
+        # A bare legacy comment must not sign off a new candidate. Old runs use their pinned engine.
+        with self.assertRaises(ValueError):
+            editorial.acceptance(form, report)
 
     def test_track_motion_and_loss(self):
         rng = np.random.default_rng(123)
@@ -226,5 +250,6 @@ class FirstUse(unittest.TestCase):
 
     def test_track_flat_surface(self):
         self.assertEqual(
-            list(tracking.follow([np.zeros((250, 250), "uint8")] * 3, [0.5, 0.5])), [None] * 3
+            list(tracking.follow([np.zeros((250, 250), "uint8")] * 3, [0.5, 0.5])),
+            [None] * 3,
         )

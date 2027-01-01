@@ -30,7 +30,9 @@ def charset(name):
         return set(f.getBestCmap())
 
 
-def text(style, txt, size, role="sans", weight=500, tone="porcelain", outline=0, shadow=False):
+def text(
+    style, txt, size, role="sans", weight=500, tone="porcelain", outline=0, shadow=False
+):
     name = style["faces"][role]
     missing = [c for c in txt if ord(c) not in charset(name)]
     require(txt.strip() and not missing, f"Empty text or unsupported glyph: {missing}")
@@ -69,7 +71,14 @@ def label(
     shadow=False,
 ):
     sprite = text(
-        style, txt, size, role, weight, tone, round(size * 0.012) if shadow else 0, shadow
+        style,
+        txt,
+        size,
+        role,
+        weight,
+        tone,
+        round(size * 0.012) if shadow else 0,
+        shadow,
     )
     X = round(x - sprite.width / 2) if center else round(x)
     Y = round(y - sprite.height / 2)
@@ -116,7 +125,10 @@ def shade(w, h, side):
 
 
 def flower(rx, ry, tilt, color, strength):
-    require(1 <= min(rx, ry) and max(rx, ry) < W / 2 and 0 < strength <= 0.65, "Invalid mist")
+    require(
+        1 <= min(rx, ry) and max(rx, ry) < W / 2 and 0 < strength <= 0.65,
+        "Invalid mist",
+    )
     a = math.radians(tilt)
     r = math.ceil(1.09 * max(rx, ry))
     v = np.arange(-r, r + 1, dtype="f")
@@ -161,7 +173,9 @@ def marker(style, spec, size=(W, H)):
     ]
     u = min(t[0] for t in points) - 46
     v = min(t[1] for t in points) - 46
-    p = Image.new("RGBA", (max(t[0] for t in points) - u + 46, max(t[1] for t in points) - v + 46))
+    p = Image.new(
+        "RGBA", (max(t[0] for t in points) - u + 46, max(t[1] for t in points) - v + 46)
+    )
     pen = ImageDraw.Draw(p)
 
     def draw(a, b, width):
@@ -177,7 +191,10 @@ def marker(style, spec, size=(W, H)):
             n = max(1, round(length / 42))
             for j in range(n):
                 draw(
-                    *[tuple(a[i] + (b[i] - a[i]) * t / n for i in (0, 1)) for t in (j, j + 0.57)],
+                    *[
+                        tuple(a[i] + (b[i] - a[i]) * t / n for i in (0, 1))
+                        for t in (j, j + 0.57)
+                    ],
                     4,
                 )
         else:
@@ -188,7 +205,9 @@ def marker(style, spec, size=(W, H)):
         for t in [angle + 0.49, angle - 0.49]:
             size = min(length * 0.32, 34)
             draw(
-                b, (b[0] - size * math.cos(t), b[1] - size * math.sin(t)), round(cfg["stroke"] * 2)
+                b,
+                (b[0] - size * math.cos(t), b[1] - size * math.sin(t)),
+                round(cfg["stroke"] * 2),
             )
     return p, u, v
 
@@ -196,20 +215,32 @@ def marker(style, spec, size=(W, H)):
 def subtitle(s, txt, size, limit):
     def raster(line):
         return text(
-            s, line, size, weight=s["type"]["subtitle_weight"], tone="text", outline=2, shadow=True
+            s,
+            line,
+            size,
+            weight=s["type"]["subtitle_weight"],
+            tone="text",
+            outline=2,
+            shadow=True,
         )
 
     tile = raster(txt)
     if tile.width <= limit:
         return tile
+    from .meaning import legal_breaks
+
     midpoint = len(txt) / 2
     candidates = [
         i
-        for i in range(1, len(txt))
-        if txt[i] not in "，。！？、；：）”" and txt[:i].strip() and txt[i:].strip()
+        for i in legal_breaks(txt)
+        if i < len(txt)
+        and txt[i] not in "，。！？、；：）”"
+        and txt[:i].strip()
+        and txt[i:].strip()
     ]
     for i in sorted(
-        candidates, key=lambda x: abs(x - midpoint) - (1 if txt[x - 1] in " ，、。！？" else 0)
+        candidates,
+        key=lambda x: abs(x - midpoint) - (1 if txt[x - 1] in " ，、。！？" else 0),
     ):
         if abs(i - midpoint) > len(txt) * 0.22:
             continue
@@ -242,7 +273,8 @@ class Layers:
             )
             size = round(size * (1.66 if vertical else 2))
             center = min(
-                0.84 if vertical else 0.91, local.get("subtitle_y", typ["subtitle_cy"] * 2 / H)
+                0.84 if vertical else 0.91,
+                local.get("subtitle_y", typ["subtitle_cy"] * 2 / H),
             )
             tile = subtitle(s, txt, size, W - (360 if vertical else 210))
             self.add(
@@ -274,7 +306,10 @@ class Layers:
                     shadow=True,
                 )
                 title = (
-                    str(hero.get("number", "")) + hero.get("unit", "") + " " + d["title"]
+                    str(hero.get("number", ""))
+                    + hero.get("unit", "")
+                    + " "
+                    + d["title"]
                 ).strip()
                 label(
                     pad,
@@ -288,7 +323,9 @@ class Layers:
                     550,
                     shadow=True,
                 )
-                ImageDraw.Draw(pad).line((130, 708, 321, 708), fill=s["palette"]["accent"], width=4)
+                ImageDraw.Draw(pad).line(
+                    (130, 708, 321, 708), fill=s["palette"]["accent"], width=4
+                )
                 self.add(0, end, pad, 0, 0, "hero", 0.36)
             else:
                 pad = shade(1760, 1940, "left")
@@ -305,17 +342,51 @@ class Layers:
                 )
                 pen = ImageDraw.Draw(pad)
                 if hero.get("number"):
-                    label(pad, s, 132, 1080, hero["number"], 642, 459, "display", 440, "accent")
+                    label(
+                        pad,
+                        s,
+                        132,
+                        1080,
+                        hero["number"],
+                        642,
+                        459,
+                        "display",
+                        440,
+                        "accent",
+                    )
                     label(pad, s, 625, 876, hero["unit"], 139, 400, "serif")
-                    pen.line((1040, 875, 1480, 875), fill=s["palette"]["accent"], width=3)
-                    label(pad, s, 618, 1190, d["title"], typ["heading"] * 2, 1100, "serif", 540)
+                    pen.line(
+                        (1040, 875, 1480, 875), fill=s["palette"]["accent"], width=3
+                    )
+                    label(
+                        pad,
+                        s,
+                        618,
+                        1190,
+                        d["title"],
+                        typ["heading"] * 2,
+                        1100,
+                        "serif",
+                        540,
+                    )
                 else:
-                    label(pad, s, 145, 1000, d["title"], typ["heading"] * 2, 1520, "serif", 540)
+                    label(
+                        pad,
+                        s,
+                        145,
+                        1000,
+                        d["title"],
+                        typ["heading"] * 2,
+                        1520,
+                        "serif",
+                        540,
+                    )
                 self.add(0, end, pad, 0, 0, "hero", 0.36)
         for j, step in enumerate(d.get("steps", []), 1):
             start = step["at"]
             end = min(
-                project.duration, start + step.get("duration", s["motion"]["chapter_seconds"])
+                project.duration,
+                start + step.get("duration", s["motion"]["chapter_seconds"]),
             )
             if j < len(d["steps"]):
                 end = min(end, d["steps"][j]["at"])
@@ -337,9 +408,28 @@ class Layers:
                 "accent",
                 shadow=True,
             )
-            ImageDraw.Draw(pad).line((183, 95, 283, 95), fill=s["palette"]["accent"], width=3)
-            label(pad, s, 320, 94, step["label"], typ["chapter"] * 2, 829, weight=500, shadow=True)
-            self.add(start, end, pad, 108 if vertical else 128, 235 if vertical else 91, "chapter")
+            ImageDraw.Draw(pad).line(
+                (183, 95, 283, 95), fill=s["palette"]["accent"], width=3
+            )
+            label(
+                pad,
+                s,
+                320,
+                94,
+                step["label"],
+                typ["chapter"] * 2,
+                829,
+                weight=500,
+                shadow=True,
+            )
+            self.add(
+                start,
+                end,
+                pad,
+                108 if vertical else 128,
+                235 if vertical else 91,
+                "chapter",
+            )
         for spec in d.get("layers", []):
             a, b = spec["span"]
             k = spec["kind"]
@@ -422,17 +512,26 @@ class Layers:
         if fade is None:
             fade = self.s["motion"]["fade"]
         require(fade >= 0, "Negative fade")
-        self.events.append((a, b, np.asarray(tile), x, y, k, min(fade, (b - a) / 2), *delta, path))
+        self.events.append(
+            (a, b, np.asarray(tile), x, y, k, min(fade, (b - a) / 2), *delta, path)
+        )
 
     def check(self):
         W, H = self.p.canvas.size
         self.rects = []
         for a, b, tile, x, y, k, f, u, v, path in self.events:
             h, w = tile.shape[:2]
-            l, t, r, bot = min(x, x + u), min(y, y + v), max(x, x + u) + w, max(y, y + v) + h
+            l, t, r, bot = (
+                min(x, x + u),
+                min(y, y + v),
+                max(x, x + u) + w,
+                max(y, y + v) + h,
+            )
             if path:
                 shifts = [
-                    (round(pt[0] * W), round(pt[1] * H)) for pt in path if pt is not None
+                    (round(pt[0] * W), round(pt[1] * H))
+                    for pt in path
+                    if pt is not None
                 ] or [(0, 0)]
                 l = x + min(i for i, j in shifts)
                 r = x + max(i for i, j in shifts) + w
@@ -444,7 +543,11 @@ class Layers:
             )
             if k not in ("wash", "hero"):
                 for prev in self.rects:
-                    if prev["kind"] in ("wash", "hero") or a >= prev["to"] or prev["from"] >= b:
+                    if (
+                        prev["kind"] in ("wash", "hero")
+                        or a >= prev["to"]
+                        or prev["from"] >= b
+                    ):
                         continue
                     if not ({k, prev["kind"]} & {"note", "chapter", "sub"}):
                         continue
@@ -473,7 +576,9 @@ class Layers:
 
         def reduce(tile):
             size = tuple(max(1, round(x / divisor)) for x in tile.shape[:2][::-1])
-            return np.asarray(Image.fromarray(tile).resize(size, Image.Resampling.LANCZOS))
+            return np.asarray(
+                Image.fromarray(tile).resize(size, Image.Resampling.LANCZOS)
+            )
 
         out.veil = reduce(self.veil)
         out.events = []
@@ -494,7 +599,11 @@ class Layers:
 
     def apply(self, img, t, card=False):
         for a, b, p, x, y, k, fade, u, v, path in self.events:
-            if not a <= t < b or k == "sub" or (card and k in ("hero", "note", "wash", "chapter")):
+            if (
+                not a <= t < b
+                or k == "sub"
+                or (card and k in ("hero", "note", "wash", "chapter"))
+            ):
                 continue
             factor = smooth((t - a) / (b - a))
             alpha = smooth(min(t - a, b - t) / fade) if fade and not card else 1.0

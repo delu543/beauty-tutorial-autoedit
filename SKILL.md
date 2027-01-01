@@ -22,6 +22,7 @@ description: 用户发来素材或指定本地文件夹，说“自动剪辑”�
 
 ## 完成制作
 
-5. 按[导演判断](references/direction.md)完整原速听审、通读和核对专名。看关键手势前后连贯实拍。优先保留拆错原因、适用条件、自测、旁注增量与表达个性。使用 `conform` 或按[项目字段](references/project.md)选段，逐镜定焦点、动作窗口、导航与跟练内容。按[视觉](references/visuals.md)和[声音](references/audio.md)完成实剪。核对完真实动作和台词再移除 `rough_cut`。禁止把示例镜表或自动初排冒充成片。
-6. 用 `prepare` 试听、检视图层，用新运行名 `render` 和 `verify`。修复错误另起版本。复核 `qc/editorial.json`，只对亲自看听过的内容按[审片要求](references/regression-guard.md)记录依据，再用 `deliver 项目 运行名`。能力受限时交可看候选并明确待审。禁止虚构原话、妆效、对比、音乐授权、审片或确认。不提交、不发布客户资料。
-7. 依 [防退化与人工审片](references/regression-guard.md) 对照原片，区分技术检验、实际看听和客户验收。将能直接播放的预览、4K 成片与本期启用的配套文件链接放在前面，只补充关键取舍和未完成项。仅完成导入或转录不算交付。记录项目位置便于复剪。
+5. 先读本片 profile/PROFILE.md、[审美参照](references/study-library.md) 和[导演终审](references/director-review.md)。看 notes/direction.json 的 study 与实际对照帧，按片种核实什么最值得保留。个人参照只可查看本机已授权区间。每个模板是取舍练习，不能替代实拍。检查 cameras 的无声段和拟删原片，含运动很轻的段落。需要时用 look 密抽。
+6. 按[导演判断](references/direction.md)完整原速听审、通读和核对专名。看关键手势前后连贯实拍。优先保留拆错原因、适用条件、自测、旁注增量与表达个性。使用 `conform` 或按[项目字段](references/project.md)选段，逐镜定焦点、动作窗口、导航与跟练内容。按[视觉](references/visuals.md)和[声音](references/audio.md)完成实剪。有示范时逐笔核对并替换 suggested 动作后，用 protect 独立登记。用 audit 查拟删前提、漏标、图卡出处与手机阅读负担。核对完真实动作和台词再移除 `rough_cut`。禁止把示例镜表或自动初排冒充成片。
+7. 用 `prepare` 试听、检视图层，用新运行名 `render` 和 `verify`。修复错误另起版本。复核 `qc/editorial.json`，只对亲自看听过的内容按[审片要求](references/regression-guard.md)记录依据。逐项有明确结论，另记五处导演观察。不能用编号、空话或低音量掩盖问题。再用 `deliver 项目 运行名`。能力受限时交可看候选并明确待审。禁止虚构原话、妆效、对比、音乐授权、审片或确认。不提交、不发布客户资料。
+8. 依 [防退化与人工审片](references/regression-guard.md) 对照原片，区分技术检验、实际看听和客户验收。将能直接播放的预览、4K 成片与本期启用的配套文件链接放在前面，只补充关键取舍和未完成项。仅完成导入或转录不算交付。记录项目位置便于复剪。

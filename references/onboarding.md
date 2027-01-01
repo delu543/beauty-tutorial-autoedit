@@ -10,7 +10,7 @@
 set -eu
 umask 077
 work=$(mktemp -d)
-url=https://raw.githubusercontent.com/delu543/beauty-tutorial-autoedit/v1.3.0
+url=https://raw.githubusercontent.com/delu543/beauty-tutorial-autoedit/v1.4.0
 for name in release.json scripts/mac.sh
 do
   /usr/bin/curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 "$url/$name" -o "$work/${name##*/}"
@@ -22,12 +22,12 @@ test "${#want}" -eq 64 && test "$got" = "$want" || exit 1
 /bin/sh "$work/mac.sh"
 ```
 
-启动器按架构核验 uv 安装包，单独安装 Python 3.12.12，校验固定版本的安装客户端。客户端查询正式 v1 标签，按数字选新版，下载对应提交归档，核对提交、文件名单和逐个文件的哈希。只有安装、体检和单测都通过才切换托管链接。新装必须至少 v1.3.0。安装失败重试时复用已核验的资源。无需调用系统的 git 或 python3，无编译器时自动用 NumPy。
+启动器按架构核验 uv 安装包，单独安装 Python 3.12.12，校验固定版本的安装客户端。客户端查询正式 v1 标签，按数字选新版，下载对应提交归档，核对提交、文件名单和逐个文件的哈希。只有安装、体检和单测都通过才切换托管链接。新装必须至少 v1.4.0。安装失败重试时复用已核验的资源。无需调用系统的 git 或 python3，无编译器时自动用 NumPy。
 
 - 确认最后一行 JSON 的版本、skill 和 command，核对同名技能入口指向该版本。检查日志中有 `PASS environment 7/7` 和测试 `OK`，以实际结果为准。同版本 install 会重新体检、修复和测试。已有手工安装保持原样，不强行接管。需要时新建对话加载技能。
 - 若**仅** Node、浏览器或网页依赖暂时不可达，重跑已核验的 `/bin/sh "$work/mac.sh" --core`。主片环境体检为 6/6，单测在主片模式运行。不能宣称已验收镜前页。先完成其他交付，在同版技能目录用 `/bin/sh scripts/mac.sh --installed install` 恢复完整环境并补验网页。体检命令分别是 `scripts/setup.sh --check-core` 与 `scripts/setup.sh --check`。
 - 旧版升级走相同步骤。托管安装会保留旧版目录。终端中的开发检出和其他同名自定义安装保持原样。安装时不需要客户发原片。遇到系统权限弹窗，只说明所需的具体操作。
-- Linux 使用本机 Git 和 Python 3.11/3.12，在临时目录从同一个 HTTPS 仓库检出正式 v1.3.0 或新版本后执行 `python3 -I -B scripts/client.py install`。Linux 的浏览器共享库仍可能需要系统安装。
+- Linux 使用本机 Git 和 Python 3.11/3.12，在临时目录从同一个 HTTPS 仓库检出正式 v1.4.0 或新版本后执行 `python3 -I -B scripts/client.py install`。Linux 的浏览器共享库仍可能需要系统安装。
 
 ## 国内网络首次装机
 
@@ -70,7 +70,7 @@ env -i PATH=/usr/bin:/bin HOME="$HOME" scripts/beauty test
 
 - 新片读取项目 profile/preferences.json。局部反馈先看[口语微调](colloquial-tuning.md)。常备授权曲目和偏好按[本机配置](creator-memory.md)办理。没有素材时只完成安装。不要为了测试向创作者索要原片。
 - 横竖屏和 HDR 参照[手机拍摄](mobile-hdr.md)。7 项体检中的 Codec 会真实试转一帧。缺少 zscale 或 tonemap 时重跑安装，必要时使用带这两个滤镜和 libx264 的完整 FFmpeg。
-- 找不到待改片时，先在技能目录运行 `/bin/sh scripts/mac.sh --installed recent` 读取默认目录的最近记录。多条同名且无法确定时只问客户片名。
+- 找不到待改片时，先在技能目录运行 `/bin/sh scripts/mac.sh --installed recent` 读取默认目录的最近记录。run 可能只是较新的候选。last_handoff 有记录才表示曾过本版交付流程，二者都不能代替客户确认。多条同名且无法确定时只问客户片名。
 
 ## 完成后怎么说
 

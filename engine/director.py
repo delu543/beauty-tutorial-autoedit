@@ -4,6 +4,7 @@ import math
 import re
 from copy import deepcopy
 
+from . import meaning, motion
 from .ingest import inspect
 from .paths import ROOT, external, read, require, sha, within
 from .preferences import atomic, locked
@@ -13,14 +14,32 @@ WORDS = read(ROOT / "assets/beauty-words.json")
 
 
 def topics(text, table):
-    return [k for k, values in WORDS[table].items() if any(term in text for term in values)]
+    return [
+        k for k, values in WORDS[table].items() if any(term in text for term in values)
+    ]
 
 
 def guess_kind(text):
-    if re.search("给模特|这节课|同学们|上节课|课后|作业|本节课", text):
+    if re.search("给模特|这节课|上节课|课后|作业|本节课|跟练课|学员实操", text):
         return "course"
-    if re.search("好物|空瓶|回购|测评|爱用|推荐给|使用感", text) and not re.search(
-        "跟我|画法|画一遍|教程|实操", text
+    if re.search(
+        "跟我(?:画|化|学|做|一起)|画法|画一遍|教程|实操|怎么[画化]|教大家|看我示范|边画边|先按再|示范一下",
+        text,
+    ):
+        return "tutorial"
+    # A judgement about the value of a technique is not evidence that this is a product review.
+    several = (
+        len(topics(text, "steps")) >= 3 and len(meaning.GESTURE.findall(text)) >= 3
+    )
+    process = re.search(
+        r"先.{1,20}再|接下来|最后.{0,8}[画化贴涂扫]|第一步|整脸|全妆|日常妆|通勤妆|[快淡裸]妆",
+        text,
+    )
+    if several and process:
+        return "tutorial"
+    if re.search(
+        r"好物|空瓶|回购|测评|爱用|推荐给|使用感|使用心得|用完了|用了.{0,6}[周月年天]|优点.{0,30}缺点|值得买|(?:这[款瓶支盘个块]|产品).{0,10}性价比",
+        text,
     ):
         return "talk"
     return "tutorial"
@@ -31,28 +50,21 @@ def captions(rows, start, end, fps):
     out = []
     cursor = math.ceil(start * fps - 1e-6)
     for row in rows:
-        text = "".join(row["text"].split()).replace("-->", "→")
+        text = meaning.normalize_spacing(row["text"])
         if not text:
             continue
         lo = max(cursor, round(row["start"] * fps))
         hi = min(math.floor(end * fps + 1e-6), round(row["stop"] * fps))
         if hi <= lo:
             continue
-        chunks = []
-        offset = 0
-        while offset < len(text):
-            last = min(len(text), offset + 15)
-            if last < len(text):
-                pause = [i + 1 for i in range(offset + 5, last) if text[i] in "，。、？！？,.!?"]
-                if pause:
-                    last = pause[-1]
-                else:
-                    for term in WORDS["prompt"].split("。")[1].split("、"):
-                        for j in range(max(offset + 1, last - len(term) + 1), last):
-                            if text.startswith(term, j):
-                                last = j
-            chunks.append(text[offset:last])
-            offset = last
+        terms = WORDS["prompt"].split("。")[1].split("、") + [
+            "宽眼距",
+            "窄眼距",
+            "双眼皮",
+            "颧骨外扩",
+            "睫毛根部",
+        ]
+        chunks = list(meaning.split(text, terms))
         if hi - lo < len(chunks):
             chunks = [text]
         tokens = row.get("words", [])
@@ -64,14 +76,18 @@ def captions(rows, start, end, fps):
         pos = 0
         piece = lo
         for i, part in enumerate(chunks):
-            pos += len(part)
-            ideal = edges.get(pos, lo + round((hi - lo) * pos / len(text)))
+            pos += len("".join(part.split()))
+            ideal = edges.get(
+                pos, lo + round((hi - lo) * pos / len("".join(text.split())))
+            )
             stop = (
                 hi
                 if i == len(chunks) - 1
                 else min(hi - (len(chunks) - i - 1), max(piece + 1, ideal))
             )
-            out.append(dict(clip="original", start=piece / fps, stop=stop / fps, text=part))
+            out.append(
+                dict(clip="original", start=piece / fps, stop=stop / fps, text=part)
+            )
             piece = stop
         cursor = hi
     return out
@@ -94,9 +110,16 @@ def suggest(rows):
                 signals=reasons,
                 steps=steps,
                 inspect_motion=bool(
-                    steps or re.search("涂|刷|贴|抬|扫|压|抹|点在|晕开|画|松手|落笔", text)
+                    meaning.GESTURE.search(text)
+                    or steps
+                    or re.search("涂|刷|贴|抬|扫|压|抹|点在|晕开|画|松手|落笔", text)
                 ),
-                protect=bool(steps or reasons),
+                protect=bool(
+                    steps
+                    or reasons
+                    or meaning.salient(text)
+                    or meaning.GESTURE.search(text)
+                ),
                 decision="待对原声和动作",
             )
         )
@@ -117,7 +140,8 @@ def scaffold(d, camera, sound, duration, rows, kind, title):
     require(cues, "请核对人声起止和时钟")
     result.update(
         kind=kind,
-        title=title or {"tutorial": "日常妆容", "talk": "使用心得", "course": "示范课"}[kind],
+        title=title
+        or {"tutorial": "日常妆容", "talk": "使用心得", "course": "示范课"}[kind],
         timing="output",
         shots=[dict(src=camera, start=0, stop=stop)],
         voice=[dict(id="original", src=sound, start=0, stop=stop, at=0)],
@@ -140,24 +164,56 @@ def scaffold(d, camera, sound, duration, rows, kind, title):
             actions[-1]["stop"] = b
         else:
             actions.append(
-                dict(src=camera, label="/".join(item["steps"] or ["操作"]), start=a, stop=b)
+                dict(
+                    origin="suggested",
+                    src=camera,
+                    label="/".join(item["steps"] or ["操作"]),
+                    start=a,
+                    stop=b,
+                )
             )
     if kind != "talk" and not actions:
-        actions = [dict(src=camera, start=0, stop=stop, label="待逐笔定位")]
+        actions = [
+            dict(origin="suggested", src=camera, start=0, stop=stop, label="待逐笔定位")
+        ]
     result.update(actions=actions, demonstration=bool(actions))
     if kind != "talk":
         steps = []
+        example_until = -1
         for r in suggestions:
+            if re.search(
+                "反例|举个错|扮丑|学员.{0,8}(最|上课前)|常见的错|误区|这样就错|错误示范|模仿的是",
+                r["quote"],
+            ):
+                example_until = r["start"] + 40
+            if re.search(
+                "现在开始|正式开始|正确做|接下来我们|换另一|我会这样|现在来|看另一边|第一步|选对内容|回到正题|先从.{0,5}开始",
+                r["quote"],
+            ):
+                example_until = -1
+            if r["start"] < example_until or (
+                "拆错" in r["signals"] and "适用" not in r["signals"]
+            ):
+                continue
             if not r["steps"] or r["start"] >= stop - 1.5:
                 continue
             label = r["steps"][0]
-            if not steps or (label != steps[-1]["label"] and r["start"] - steps[-1]["at"] > 6):
+            # A landmark can explain the current step. A recap is not a new technique.
+            if label == "轮廓" and not re.search("修容|鼻影|阴影|轮廓", r["quote"]):
+                continue
+            if kind == "tutorial" and any(x["label"] == label for x in steps):
+                continue
+            if not steps or (
+                label != steps[-1]["label"] and r["start"] - steps[-1]["at"] > 6
+            ):
                 steps.append(dict(label=label, at=r["start"]))
         result["steps"] = steps
     return result
 
 
-def analyze(base, kind="auto", camera=None, voice=None, title="", apply=False, model=None):
+def analyze(
+    base, kind="auto", camera=None, voice=None, title="", apply=False, model=None
+):
     folder = external(base)
     inventory = read(within(folder, "notes/intake.json"))
     config = within(folder, "project.json")
@@ -197,7 +253,8 @@ def analyze(base, kind="auto", camera=None, voice=None, title="", apply=False, m
             sound=None,
             alternatives=[],
             materials=[
-                dict(id=item["id"], role=item["role_hint"], name=item["original"]) for item in files
+                dict(id=item["id"], role=item["role_hint"], name=item["original"])
+                for item in files
             ],
             transcripts={},
             notes=[],
@@ -216,10 +273,16 @@ def analyze(base, kind="auto", camera=None, voice=None, title="", apply=False, m
         return any(t["codec_type"] == "audio" for t in x.get("tracks", []))
 
     narrations = [
-        r for r in files if r["kind"] == "audio" and "声音" in r["role_hint"] and audio(r)
+        r
+        for r in files
+        if r["kind"] == "audio" and "声音" in r["role_hint"] and audio(r)
     ]
     source = voice or (
-        selected if audio(primary) else narrations[0]["id"] if len(narrations) == 1 else None
+        selected
+        if audio(primary)
+        else narrations[0]["id"]
+        if len(narrations) == 1
+        else None
     )
     report = dict(
         camera=selected,
@@ -230,38 +293,76 @@ def analyze(base, kind="auto", camera=None, voice=None, title="", apply=False, m
         notes=[],
         stops=[],
     )
+    report["cameras"] = {}
     for f in files:
+        rows = []
         key = f["id"]
-        if f.get("warning") or f["kind"] in ("note", "image") or "参考" in f["role_hint"]:
+        if (
+            f.get("warning")
+            or f["kind"] in ("note", "image")
+            or "参考" in f["role_hint"]
+        ):
             report["materials"].append(
                 dict(id=key, role=f["role_hint"], name=f["original"], status="待核对")
             )
-        if key not in media or (key not in (selected, source) and f not in candidates + narrations):
+        if key not in media or (
+            key not in (selected, source) and f not in candidates + narrations
+        ):
             continue
         if f["kind"] in ("video", "audio"):
             inspected = inspect(folder, media[key])
         if f["kind"] == "video":
             if key != selected:
                 report["alternatives"].append(key)
-        if audio(f) and (key == source or f in narrations or (voice is None and f in candidates)):
+        if audio(f) and (
+            key == source or f in narrations or (voice is None and f in candidates)
+        ):
             saved = inspect(folder, media[key], True, model)
             rows = read(saved / "draft.json")
             signals = suggest(rows)
             report["transcripts"][key] = dict(
                 practice_sources=leads(signals),
-                quiet_handles=pauses(inspected / "listen.wav", rows, primary["canvas"]["fps"]),
+                quiet_handles=pauses(
+                    inspected / "listen.wav", rows, primary["canvas"]["fps"]
+                ),
                 draft=str((saved / "draft.json").relative_to(folder)),
                 hash=sha(saved / "draft.json"),
                 moments=signals,
                 listen=read(saved / "listen-again.json"),
             )
+        if f["kind"] == "video":
+            trace = inspected / "motion.json"
+            if trace.is_file():
+                scan = read(trace)
+                report["cameras"][key] = motion.camera(
+                    scan, rows, float(f.get("seconds") or scan["samples"] / scan["hz"])
+                )
+                for quiet in (
+                    report["transcripts"].get(key, {}).get("quiet_handles", [])
+                ):
+                    quiet["movement"] = bool(
+                        motion.overlaps(scan["events"], *quiet["between"])
+                    )
+                    if quiet["movement"]:
+                        quiet["inspect"] = (
+                            "画面有运动。严禁按静音直接剪，先逐笔登记或说明所见。"
+                        )
+    from .atlas import recommend
+
+    primary_words = "".join(
+        m["quote"] for m in report["transcripts"].get(source, {}).get("moments", [])
+    )
+    report["kind"] = guess_kind(primary_words) if kind == "auto" else kind
+    report["study"] = recommend(primary_words, report["kind"])
     draft = within(folder, "notes/direction.json")
     if source not in report["transcripts"]:
         report["stops"].append("需指定有效旁白 --voice")
     if not camera and (len(candidates) != 1 or inventory.get("confirm_camera")):
         report["stops"].append("请核对多机位后指定 --camera。仅凭时长不能确定主片")
     if source != selected:
-        report["stops"].append("独立旁白和相机需要匹配时间。分别按原始时钟取段，不能假定同步")
+        report["stops"].append(
+            "独立旁白和相机需要匹配时间。分别按原始时钟取段，不能假定同步"
+        )
     if not voice and audio(primary) and narrations:
         report["stops"].append("另有音轨，先听辨再用 --voice 指定同期声或单独匹配")
     if source in report["transcripts"] and not report["transcripts"][source]["moments"]:
@@ -273,13 +374,24 @@ def analyze(base, kind="auto", camera=None, voice=None, title="", apply=False, m
         clean = {
             k: v
             for k, v in original.items()
-            if k in ("schema", "profile", "media", "author", "fps", "aspect", "style_overrides")
+            if k
+            in (
+                "schema",
+                "profile",
+                "media",
+                "author",
+                "fps",
+                "aspect",
+                "style_overrides",
+            )
         }
         clean.update({k: primary["canvas"][k] for k in ("aspect", "fps")})
         clean.update(boards={}, layers=[], music=[], cards=[], chapters=[])
         limits = [float(primary["seconds"])]
         for track in primary["tracks"]:
-            if track.get("codec_type") in ("audio", "video") and track.get("duration") not in (
+            if track.get("codec_type") in ("audio", "video") and track.get(
+                "duration"
+            ) not in (
                 None,
                 "N/A",
             ):
@@ -313,5 +425,9 @@ def analyze(base, kind="auto", camera=None, voice=None, title="", apply=False, m
                 )
                 atomic(within(folder, "notes/before-assembly.json"), original)
                 atomic(config, proposal)
-    print("Director evidence", draft, report["stops"] or "已生成待审粗剪，逐项核对后再交付")
+    print(
+        "Director evidence",
+        draft,
+        report["stops"] or "已生成待审粗剪，逐项核对后再交付",
+    )
     return report

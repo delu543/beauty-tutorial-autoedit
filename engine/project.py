@@ -15,7 +15,9 @@ from .timeline import seconds as sec
 
 
 def unit(point):
-    require(len(point) == 2 and all(0 <= v <= 1 for v in point), "Expected normalized [x,y]")
+    require(
+        len(point) == 2 and all(0 <= v <= 1 for v in point), "Expected normalized [x,y]"
+    )
     return point
 
 
@@ -44,8 +46,11 @@ class Project:
             )
         history = within(self.run_path(snapshot), "work") if snapshot else None
         self.file = (
-            within(history, "episode.json") if history else within(self.base, "project.json")
+            within(history, "episode.json")
+            if history
+            else within(self.base, "project.json")
         )
+        self.loaded_hash = sha(self.file)
         self.data = d = read(self.file)
         path = (
             within(history, "base-style.json")
@@ -67,11 +72,14 @@ class Project:
             "Profile snapshot changed. Restore the base and adjust style_overrides.",
         )
         require(
-            self.pref_file.is_file() and state.get("preferences") == sha(self.pref_file),
+            self.pref_file.is_file()
+            and state.get("preferences") == sha(self.pref_file),
             "Creator snapshot changed. Restore the saved preferences.",
         )
         self.pref = preferences.check(read(self.pref_file))
-        self.style, self.values, self.direction = style.resolve(s, self.pref, d, self.canvas)
+        self.style, self.values, self.direction = style.resolve(
+            s, self.pref, d, self.canvas
+        )
         self.video_paths = {}
         self.conversions = {}
         self.inputs = within(self.base, "inputs")
@@ -84,7 +92,9 @@ class Project:
             ),
             "Use only relative project media paths",
         )
-        self.media = {identifier(k): within(self.inputs, file) for k, file in d["media"].items()}
+        self.media = {
+            identifier(k): within(self.inputs, file) for k, file in d["media"].items()
+        }
         self._probes = {}
         self.shots = []
         self.cues = []
@@ -92,8 +102,12 @@ class Project:
 
     def video(self, key):
         if key not in self.video_paths:
-            track = next(t for t in self._probes[key]["streams"] if t["codec_type"] == "video")
-            video, info = color.prepare(self.base, self.media[key], track, quick=self.preview)
+            track = next(
+                t for t in self._probes[key]["streams"] if t["codec_type"] == "video"
+            )
+            video, info = color.prepare(
+                self.base, self.media[key], track, quick=self.preview
+            )
             self.video_paths[key] = video
             if info:
                 self.conversions[key] = info
@@ -133,9 +147,12 @@ class Project:
         )
         self.cards = options.get("cards", bool(d.get("cards")))
         self.practice = options.get("practice", bool(d.get("chapters")))
-        require(not self.cards or d.get("cards"), "Cards requested but no cards defined")
         require(
-            not self.practice or d.get("chapters"), "Practice requested but no chapters defined"
+            not self.cards or d.get("cards"), "Cards requested but no cards defined"
+        )
+        require(
+            not self.practice or d.get("chapters"),
+            "Practice requested but no chapters defined",
         )
         if not self.cards:
             d["cards"] = []
@@ -148,9 +165,12 @@ class Project:
             d["actions"] or self.talk,
             "Mark each technique or explicitly declare a talk without demonstration",
         )
-        require(not (self.talk and d["actions"]), "Protect demonstrated actions explicitly")
         require(
-            d["title"].strip() and d["shots"] and d["voice"], "Need title, shots and voice first"
+            not (self.talk and d["actions"]), "Protect demonstrated actions explicitly"
+        )
+        require(
+            d["title"].strip() and d["shots"] and d["voice"],
+            "Need title, shots and voice first",
         )
         self.shots = []
         self.cues = []
@@ -180,13 +200,17 @@ class Project:
                 "Shot length or motion out of bounds",
             )
             fade = round(sec(m.get("dissolve", 0)) * FPS)
-            require(fade < n and (not fade or self.shots), "Dissolve crosses shot boundary")
+            require(
+                fade < n and (not fade or self.shots), "Dissolve crosses shot boundary"
+            )
             # A transitioned start is not a fully visible original action.
             if m.get("speed", 1) != 1:
                 continuous.append(dict(src=":transition", start=0, stop=n / FPS))
             elif "board" in m or fade:
                 continuous.append(
-                    dict(src=":insert", start=0, stop=(n if "board" in m else fade) / FPS)
+                    dict(
+                        src=":insert", start=0, stop=(n if "board" in m else fade) / FPS
+                    )
                 )
             if "src" in m and m.get("speed", 1) == 1:
                 continuous.append(
@@ -212,6 +236,9 @@ class Project:
         self.frames = cursor
         if d.get("hero"):
             d["hero"]["duration"] = min(d["hero"]["duration"], self.duration)
+        from .motion import protect
+
+        protect(self, continuous)
         self.action_report = (
             [] if self.talk else audit(dict(cuts=continuous, fps=FPS), d["actions"])
         )
@@ -219,19 +246,25 @@ class Project:
             all(
                 x["status"] == "continuous"
                 and any(
-                    end <= self.duration - d.get("end_fade", 0.28) + 1e-6 for _, end in x["full"]
+                    end <= self.duration - d.get("end_fade", 0.28) + 1e-6
+                    for _, end in x["full"]
                 )
                 for x in self.action_report
             ),
             "Interrupted or missing action: "
-            + str([x["label"] for x in self.action_report if x["status"] != "continuous"]),
+            + str(
+                [x["label"] for x in self.action_report if x["status"] != "continuous"]
+            ),
         )
         ids = {}
         for key in ("voice", "music"):
             last = 0
             for clip in d.get(key, []):
                 a, b, t = map(sec, (clip["start"], clip["stop"], clip["at"]))
-                require(a < b and t + b - a <= self.duration + 0.000001, "Audio outside timeline")
+                require(
+                    a < b and t + b - a <= self.duration + 0.000001,
+                    "Audio outside timeline",
+                )
                 self.source(clip["src"], "audio", b)
                 if key == "voice":
                     require(
@@ -251,7 +284,10 @@ class Project:
                         or self.media[clip["src"]].name.startswith("bed_")
                     ):
                         music.verify_clip(
-                            self.media[clip["src"]], clip, d.get("platform"), self.replay
+                            self.media[clip["src"]],
+                            clip,
+                            d.get("platform"),
+                            self.replay,
                         )
         for cue in d["cues"]:
             c = ids[cue["clip"]]
@@ -263,7 +299,10 @@ class Project:
                 "Overlapping or empty subtitles",
             )
             txt = cue["text"].strip()
-            require(txt and "\n" not in txt and "-->" not in txt, "Split into single-line cues")
+            require(
+                txt and "\n" not in txt and "-->" not in txt,
+                "Split into single-line cues",
+            )
             self.cues.append((lo, hi, txt))
         require(self.cues, "Missing subtitles")
         for item in d["cards"]:
@@ -281,7 +320,11 @@ class Project:
             )
             require(
                 1 <= c.get("card", 0) <= len(d["cards"])
-                or ("card" not in c and isinstance(c.get("guide"), list) and len(c["guide"]) == 3),
+                or (
+                    "card" not in c
+                    and isinstance(c.get("guide"), list)
+                    and len(c["guide"]) == 3
+                ),
                 "Guide or card required",
             )
             end = c["end"]

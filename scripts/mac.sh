@@ -63,7 +63,7 @@ if [ "${1:-}" = "--installed" ]; then
   shift
   "$py" -I -B "$ROOT/client.py" "$@"
 else
-  fetch "https://raw.githubusercontent.com/delu543/beauty-tutorial-autoedit/v1.3.0/scripts/client.py" "$d/client.py"
-  [ "$(hash "$d/client.py")" = "d66c72d96052e4b4a9136927bbf6a91449f859459ba820868fda184fc51fbf47" ] || { echo "Unexpected installer. Check the official release." >&2; exit 1; }
+  fetch "https://raw.githubusercontent.com/delu543/beauty-tutorial-autoedit/v1.4.0/scripts/client.py" "$d/client.py"
+  [ "$(hash "$d/client.py")" = "6e5f11819f93e7c2d7cbff6bdc8827ddbe4ccdd36d8db11d4a4a41200b78994e" ] || { echo "Unexpected installer. Check the official release." >&2; exit 1; }
   "$py" -I -B "$d/client.py" install "$@"
 fi

@@ -30,7 +30,11 @@ def inspect(folder, name, transcribe=False, model=None):
     notes = within(d, "notes")
     dest = within(notes, src.stem + ("-speech" if transcribe else "-source"))
     model_path = external(model) if model else HOME / "asr"
-    recipe = {"input": sha(src), "filename": src.name, "version": sha(ROOT / "release.json")}
+    recipe = {
+        "input": sha(src),
+        "filename": src.name,
+        "version": sha(ROOT / "release.json"),
+    }
     if transcribe:
         recipe.update(
             model={
@@ -67,7 +71,11 @@ def inspect(folder, name, transcribe=False, model=None):
                 archive.mkdir(exist_ok=True)
                 dest.rename(
                     archive
-                    / (dest.name + "-" + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f"))
+                    / (
+                        dest.name
+                        + "-"
+                        + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")
+                    )
                 )
             ready.rename(dest)
     print("Local review:", dest)
@@ -80,7 +88,11 @@ def recognizer(model, fingerprint):
     from faster_whisper import WhisperModel
 
     engine = WhisperModel(
-        str(model), device="cpu", compute_type="int8", local_files_only=True, cpu_threads=5
+        str(model),
+        device="cpu",
+        compute_type="int8",
+        local_files_only=True,
+        cpu_threads=5,
     )
     if platform.system() == "Darwin" and platform.machine() == "arm64":
         extractor = engine.feature_extractor
@@ -91,7 +103,9 @@ def recognizer(model, fingerprint):
 def _analyze(d, src, dest, transcribe, model):
     if not transcribe:
         data = probe(src)
-        check(dest, int(float(data["format"].get("duration", 0)) * 225000), "原声和审片图")
+        check(
+            dest, int(float(data["format"].get("duration", 0)) * 225000), "原声和审片图"
+        )
         dump(dest / "metadata.json", data)
         if any(t["codec_type"] == "video" for t in data["streams"]):
             view, info = prepare(
@@ -99,23 +113,9 @@ def _analyze(d, src, dest, transcribe, model):
             )
             if info:
                 dump(dest / "color.json", info)
-            cmd(
-                "ffmpeg",
-                "-v",
-                "error",
-                "-nostdin",
-                "-n",
-                "-protocol_whitelist",
-                "file,pipe",
-                "-i",
-                view,
-                "-an",
-                "-vf",
-                "fps=1/2,scale=384:-2,tile=4x5",
-                "-q:v",
-                "3",
-                dest / "source-%04d.jpg",
-            )
+            from .motion import index
+
+            index(view, dest)
         if any(t["codec_type"] == "audio" for t in data["streams"]):
             cmd(
                 "ffmpeg",
@@ -166,9 +166,14 @@ def _analyze(d, src, dest, transcribe, model):
                     stop=s.end,
                     text=text,
                     original=s.text,
-                    words=[[w.start, w.end, simplified.convert(w.word)] for w in (s.words or [])],
+                    words=[
+                        [w.start, w.end, simplified.convert(w.word)]
+                        for w in (s.words or [])
+                    ],
                     uncertain=[
-                        [w.start, w.end, w.word] for w in (s.words or []) if w.probability < 0.55
+                        [w.start, w.end, w.word]
+                        for w in (s.words or [])
+                        if w.probability < 0.55
                     ],
                     no_speech=round(s.no_speech_prob, 4),
                 )

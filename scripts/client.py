@@ -20,7 +20,9 @@ from tempfile import TemporaryDirectory
 NAME = "beauty-tutorial-autoedit"
 UPSTREAM = "https://github.com/delu543/beauty-tutorial-autoedit.git"
 HERE = Path(__file__).resolve().parents[1]
-BASE = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
+BASE = (
+    Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser().resolve()
+)
 STORE = BASE / NAME / "versions"
 ENTRY = BASE / "skills" / NAME
 
@@ -50,7 +52,8 @@ def parse_tags(output):
     tags = {}
     for line in output.splitlines():
         found = re.fullmatch(
-            r"([0-9a-f]{40})\s+refs/tags/v(1\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(\^\{\})?", line
+            r"([0-9a-f]{40})\s+refs/tags/v(1\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))(\^\{\})?",
+            line,
         )
         if not found:
             continue
@@ -71,7 +74,9 @@ def git(*args, timeout=18):
         if not k.startswith("GIT_")
         and k not in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "SSH_ASKPASS")
     }
-    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0")
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0"
+    )
     return sp.run(
         [
             "git",
@@ -134,7 +139,8 @@ def unpack(body, target, oid):
     with zipfile.ZipFile(io.BytesIO(body)) as z:
         check(z.comment == oid.encode("ascii"), "Archive commit mismatch")
         check(
-            len(z.infolist()) <= 1200 and sum(f.file_size for f in z.infolist()) < 12_000_000,
+            len(z.infolist()) <= 1200
+            and sum(f.file_size for f in z.infolist()) < 12_000_000,
             "Unexpected release size",
         )
         for f in z.infolist():
@@ -182,8 +188,13 @@ def public_refs(data):
 
 def latest():
     if archive_mode():
-        v, oid = public_refs(public(UPSTREAM + "/info/refs?service=git-upload-pack", 1048576, 12))
-        check(version(v) >= (1, 3, 0), "The public tag list has not updated yet. Retry later.")
+        v, oid = public_refs(
+            public(UPSTREAM + "/info/refs?service=git-upload-pack", 1048576, 12)
+        )
+        check(
+            version(v) >= (1, 4, 0),
+            "The public tag list has not updated yet. Retry later.",
+        )
         return v, oid
     return parse_tags(git("ls-remote", "--tags", UPSTREAM, "refs/tags/v1.*"))
 
@@ -193,7 +204,8 @@ def files(root, v):
     check(not path.is_symlink(), "Refuse linked inventory")
     meta = read(path)
     check(
-        meta["version"] == v and read(root / "package.json")["name"] == NAME, "Unexpected release"
+        meta["version"] == v and read(root / "package.json")["name"] == NAME,
+        "Unexpected release",
     )
     names = meta["files"]
     check(
@@ -237,7 +249,10 @@ def current():
     )
     root = ENTRY.resolve()
     marker = read(root.parent / "installed.json")
-    check(marker["inventory"] == digest(root / "release.json"), "Changed installed inventory")
+    check(
+        marker["inventory"] == digest(root / "release.json"),
+        "Changed installed inventory",
+    )
     files(root, marker["version"])
     return root
 
@@ -250,7 +265,9 @@ def runtime_env():
 def validate(root, install):
     env = runtime_env()
     script = root / "scripts/setup.sh"
-    full = env.get("BEAUTY_CORE_ONLY") != "1" or version(read(root / "package.json")["version"]) < (
+    full = env.get("BEAUTY_CORE_ONLY") != "1" or version(
+        read(root / "package.json")["version"]
+    ) < (
         1,
         3,
         0,
@@ -268,7 +285,13 @@ def validate(root, install):
     if install:
         run(*([] if full else ["--core"]))
         run(check_flag)
-    sp.run([root / "scripts/beauty", "test"], cwd=root, env=env, check=True, stdout=sys.stderr)
+    sp.run(
+        [root / "scripts/beauty", "test"],
+        cwd=root,
+        env=env,
+        check=True,
+        stdout=sys.stderr,
+    )
 
 
 def stage(v, oid):
@@ -277,7 +300,10 @@ def stage(v, oid):
     if target.exists():
         record = read(target / "installed.json")
         check(
-            record == dict(version=v, commit=oid, inventory=digest(target / NAME / "release.json")),
+            record
+            == dict(
+                version=v, commit=oid, inventory=digest(target / NAME / "release.json")
+            ),
             "Conflicting release already present",
         )
         files(target / NAME, v)
@@ -289,7 +315,8 @@ def stage(v, oid):
         if archive_mode():
             check(re.fullmatch("[0-9a-f]{40}", oid), "Invalid archive identifier")
             archive = public(
-                "https://codeload.github.com/delu543/beauty-tutorial-autoedit/zip/" + oid,
+                "https://codeload.github.com/delu543/beauty-tutorial-autoedit/zip/"
+                + oid,
                 8000000,
                 120,
             )
@@ -310,7 +337,9 @@ def stage(v, oid):
                 git("-C", str(source), "rev-parse", "HEAD") == oid,
                 "Release changed while downloading",
             )
-            inventory = sorted(git("-C", str(source), "ls-files", "-z").strip("\0").split("\0"))
+            inventory = sorted(
+                git("-C", str(source), "ls-files", "-z").strip("\0").split("\0")
+            )
         approved = files(source, v)
         check(inventory == approved, "Unexpected files in release")
         ready = tmp / "validated"
@@ -322,7 +351,9 @@ def stage(v, oid):
         files(root, v)
         validate(root, True)
         (ready / "installed.json").write_text(
-            json.dumps(dict(version=v, commit=oid, inventory=digest(root / "release.json"))),
+            json.dumps(
+                dict(version=v, commit=oid, inventory=digest(root / "release.json"))
+            ),
             encoding="utf8",
         )
         ready.rename(target)
@@ -354,6 +385,32 @@ def sync():
         else:
             ENTRY.symlink_to(root, target_is_directory=True)
         return root
+
+
+def runtime_missing(root):
+    ver = read(root / "package.json")["version"]
+    cache = (
+        Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+        / NAME
+        / (ver + "-" + os.uname().sysname + "-" + os.uname().machine)
+    )
+    required = ["venv/bin/python", "toolchain/ffmpeg", "toolchain/ffprobe"]
+    if (cache / "node/node_modules/playwright/package.json").is_file():
+        required.append("toolchain/node")
+    if not all(
+        (cache / p).is_file() and os.access(cache / p, os.X_OK) for p in required
+    ):
+        return True
+    if version(ver) >= (1, 4, 0):
+        model = read(root / "licenses/transcription.json")
+        if not all((cache / "asr" / f).is_file() for f in model["sha256"]):
+            return True
+        if not all(
+            (cache / "fonts" / (f + ".ttf")).is_file()
+            for f in ("sans", "serif", "grotesk", "book")
+        ):
+            return True
+    return False
 
 
 def for_new(offline=False):
@@ -388,11 +445,15 @@ def resume(project):
     version(v)
     candidates = [HERE, STORE / ("v" + v) / NAME]
     for root in candidates:
-        if (root / "release.json").is_file() and digest(root / "release.json") == lock["manifest"]:
+        if (root / "release.json").is_file() and digest(root / "release.json") == lock[
+            "manifest"
+        ]:
             files(root, v)
             return root
     raise ValueError(
-        "Original version missing. Restore the exact release v" + v + " before resuming."
+        "Original version missing. Restore the exact release v"
+        + v
+        + " before resuming."
     )
 
 
@@ -441,7 +502,11 @@ def main():
         items = []
         if parent.is_dir():
             for project in parent.iterdir():
-                if project.name.startswith(".") or project.is_symlink() or not project.is_dir():
+                if (
+                    project.name.startswith(".")
+                    or project.is_symlink()
+                    or not project.is_dir()
+                ):
                     continue
                 try:
                     d = read(project / "project.json")
@@ -452,8 +517,33 @@ def main():
                         if not f.is_symlink() and (f / "qc/evidence.json").is_file()
                     ]
                     last = max(runs, key=lambda f: f.stat().st_mtime, default=None)
+
+                    def released(run):
+                        q = run / "qc"
+                        try:
+                            proof = read(q / "handoff.json")
+                            return (
+                                proof["candidate"] == digest(q / "evidence.json")
+                                and proof["review"] == digest(q / "review.json")
+                                and proof["episode"]
+                                == digest(run / "work/episode.json")
+                            )
+                        except (KeyError, TypeError, ValueError, OSError):
+                            return False
+
+                    approved = max(
+                        (r for r in runs if released(r)),
+                        key=lambda r: (r / "qc/handoff.json").stat().st_mtime,
+                        default=None,
+                    )
                     items.append(
                         dict(
+                            last_handoff=approved.name if approved else None,
+                            run_state="recorded"
+                            if last and last == approved
+                            else "candidate"
+                            if last
+                            else "project",
                             project=str(project),
                             title=str(d.get("title", ""))[:100],
                             version=version_id,
@@ -468,7 +558,8 @@ def main():
                     continue
         print(
             json.dumps(
-                sorted(items, key=lambda d: d["modified"], reverse=True)[:15], ensure_ascii=False
+                sorted(items, key=lambda d: d["modified"], reverse=True)[:15],
+                ensure_ascii=False,
             )
         )
         return
@@ -476,20 +567,8 @@ def main():
         root = resume(a.project.expanduser().resolve())
     else:
         root = for_new(a.offline)
-        if managed(root) and not a.offline:
-            binary = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / NAME
-            if not (
-                binary
-                / (
-                    read(root / "package.json")["version"]
-                    + "-"
-                    + os.uname().sysname
-                    + "-"
-                    + os.uname().machine
-                )
-                / "venv/bin/python"
-            ).exists():
-                validate(root, False)
+        if managed(root) and not a.offline and runtime_missing(root):
+            validate(root, False)
         dest = a.project or Path.home() / "BeautyProjects" / datetime.now().strftime(
             "%Y%m%d-%H%M%S-%f"
         )
@@ -509,7 +588,12 @@ def main():
                 "This engine only supports intake.",
             )
             sp.run(
-                [root / "scripts/beauty", "direct", dest.expanduser().resolve(), "--apply"],
+                [
+                    root / "scripts/beauty",
+                    "direct",
+                    dest.expanduser().resolve(),
+                    "--apply",
+                ],
                 check=True,
                 env=runtime_env() if managed(root) else None,
             )

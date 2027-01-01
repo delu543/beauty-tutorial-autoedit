@@ -22,15 +22,17 @@ def pauses(path, rows, fps):
         if stop - start < 0.48:
             continue
         candidates = []
-        for tick in range(math.ceil((start + 0.1) * fps), math.floor((stop - 0.1) * fps) + 1):
+        for tick in range(
+            math.ceil((start + 0.1) * fps), math.floor((stop - 0.1) * fps) + 1
+        ):
             center = round(sr * tick / fps)
             pts = wave[center - w : center + w]
             if len(pts) != w * 2:
                 continue
             # Leave a margin to the full-resolution, per-edge QC.
-            if np.max(np.mean((pts.astype(float).reshape(2, -1) / 32768) ** 2, axis=1)) < 10 ** (
-                -39 / 10
-            ):
+            if np.max(
+                np.mean((pts.astype(float).reshape(2, -1) / 32768) ** 2, axis=1)
+            ) < 10 ** (-39 / 10):
                 candidates.append(tick)
         if candidates and (candidates[-1] - candidates[0]) / fps > 0.2:
             results.append(
@@ -69,7 +71,9 @@ def assemble(data, index, transcripts, plan):
     from .director import captions, guess_kind, suggest
 
     require(
-        isinstance(plan, dict) and plan.get("takes") and str(plan.get("title", "")).strip(),
+        isinstance(plan, dict)
+        and plan.get("takes")
+        and str(plan.get("title", "")).strip(),
         "需要标题和选段",
     )
     first = index[plan["takes"][0]["src"]]["canvas"]
@@ -105,7 +109,9 @@ def assemble(data, index, transcripts, plan):
             camera in data["media"] and sound in transcripts and camera in index,
             "需先核对机位与转写",
         )
-        require(index[camera]["canvas"]["aspect"] == first["aspect"], "横竖混用需逐镜构图")
+        require(
+            index[camera]["canvas"]["aspect"] == first["aspect"], "横竖混用需逐镜构图"
+        )
         require(sound == camera or "voice_start" in take, "独立旁白需明确原声入点")
         start, end = [round(take[k] * fps) for k in ("start", "stop")]
         count = end - start
@@ -124,10 +130,9 @@ def assemble(data, index, transcripts, plan):
         doc["shots"].append(shot)
         doc["voice"].append(dict(src=sound, id=cid, start=a, stop=b, at=total / fps))
         rows = [r for r in transcripts[sound] if r["start"] < b and r["stop"] > a]
-        require(
-            all(a - 0.05 <= r["start"] and b + 0.05 >= r["stop"] for r in rows),
-            f"选段 {i} 可能切到半句话，复听后调整入出点",
-        )
+        from .meaning import trim_row
+
+        rows = [trim_row(r, a, b, i) for r in rows]
         doc["cues"].extend(dict(c, clip=cid) for c in captions(rows, a, b, fps))
         if take.get("step"):
             doc["steps"].append(dict(at=total / fps, label=take["step"]))
@@ -139,7 +144,12 @@ def assemble(data, index, transcripts, plan):
                     "手法边界必须完整保留",
                 )
                 doc["actions"].append(
-                    dict(src=camera, label=mark["label"], start=mark["start"], stop=mark["stop"])
+                    dict(
+                        src=camera,
+                        label=mark["label"],
+                        start=mark["start"],
+                        stop=mark["stop"],
+                    )
                 )
         else:
             for row in suggest(rows):
@@ -147,6 +157,7 @@ def assemble(data, index, transcripts, plan):
                     doc["actions"].append(
                         dict(
                             src=camera,
+                            origin="suggested",
                             label="/".join(row["steps"] or ["操作"]),
                             start=max(row["start"] - a - 0.35, 0) + start / fps,
                             stop=min(row["stop"] - a + 0.45, count / fps) + start / fps,
@@ -154,10 +165,14 @@ def assemble(data, index, transcripts, plan):
                     )
         total += count
     require(doc["cues"], "没有有效对白")
-    doc["kind"] = plan.get("kind") or guess_kind("".join(r["text"] for r in doc["cues"]))
+    doc["kind"] = plan.get("kind") or guess_kind(
+        "".join(r["text"] for r in doc["cues"])
+    )
     require(doc["kind"] in ("tutorial", "talk", "course"), "请核对片种")
     doc["demonstration"] = bool(doc["actions"])
-    require(doc["demonstration"] or doc["kind"] == "talk", "请核实触肤至离手并补入动作时间")
+    require(
+        doc["demonstration"] or doc["kind"] == "talk", "请核实触肤至离手并补入动作时间"
+    )
     return doc
 
 
